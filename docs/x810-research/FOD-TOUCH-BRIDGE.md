@@ -51,13 +51,33 @@ pixel of its physically validated `854 2732 994 2872`. For the X810 panel
 fod_rect = 798 2582 953 2737   (centre 876,2660)
 ```
 
+## On-device location test (2026-11-28)
+
+Read-only for the touch path: with `fod_mode=1` + `fod_circle=1` (the panel
+DDIC draws its own circle over the physical sensor; HBM, refreshed every 5 s,
+watchdog-bounded) the FTS1BA90A input device was grabbed for 25 s and each
+finger-down converted back to raw coordinates (`raw_x = 1751 - Y`,
+`raw_y = X`, from `touchscreen-inverted-x` + `touchscreen-swapped-x-y`).
+Script: `tools/x810-fod-locate.py` (root; lights nothing itself).
+
+- 39 taps on the lit circle: mean raw centre **(894, 2596)**, spread roughly
+  x 795–1008, y 2548–2720 (taps were not precise).
+- Orientation confirmed: the sensor sits near raw Y max and centred in X.
+- The `13.30` position predicts (876, 2660); the circle is ~64 px (~6 mm)
+  further from the edge, i.e. about 19.4 mm. 24/39 taps fell inside the
+  predicted rectangle. The `13.30` default is therefore probably wrong for
+  the X810 (its provenance is unrecorded).
+- Provisional rectangle from the measurement (14.8 mm square):
+  `816 2518 972 2674`. Repeat with careful, centred taps before relying on it.
+
 ## Not yet verified
 
 1. Sponge offsets `0x14` (press property) and `0x4b` (FOD rect), mode bit 4 and
    the FOD gesture ids are Samsung's common `sec_input` layout as used on the
    X910; confirm against Samsung's SM-X810 `stm_ts` source.
-2. Raw Y orientation of the FTS1BA90A vs the Goodix (sensor near Y=2799 assumed).
-3. The `13.30` position value against Samsung's X810 device tree.
+2. ~~Raw Y orientation~~ — confirmed by the location test above.
+3. The `13.30` position value: contradicted by the location test (~19.4 mm
+   measured); check Samsung's X810 device tree `etspi-position`.
 4. On-device behaviour. The driver is built in (`CONFIG_TOUCHSCREEN_FTS1BA90A=y`),
    so testing needs a kernel/boot-image build, not a module swap.
 
