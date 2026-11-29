@@ -1,0 +1,107 @@
+X810 EL721 live diagnostics (NOT applied by build-x810-libfprint-el721.sh).
+Apply after patches 0001-0004:  patch -d <libfprint-src> -p1 < this
+  EL721_TA_TEXT=1      log printable TA text runs in EnrollDo/Final replies
+  EL721_SETTLE_MS=a,b  cycle post-HBM settle (ms) per capture
+
+diff -u
+--- a/libfprint/drivers/el721-qtee.c
++++ b/libfprint/drivers/el721-qtee.c
+@@ -2788,6 +2788,39 @@
+   return NULL;
+ }
+ 
++
++/* X810 diagnostic (EL721_TA_TEXT=1): log only printable text runs that the TA
++ * leaves in a reply (its own log lines), never raw bytes.  Short runs are
++ * skipped so arbitrary image bytes cannot be mistaken for text. */
++static void
++log_ta_text (const gchar *what, const guint8 *buf, gsize size)
++{
++  gsize i = 0;
++  guint logged = 0;
++
++  if (!g_getenv ("EL721_TA_TEXT"))
++    return;
++  while (i < size && logged < 60)
++    {
++      gsize start = i;
++      guint letters = 0, spaces = 0;
++
++      while (i < size && buf[i] >= 0x20 && buf[i] < 0x7f)
++        {
++          letters += g_ascii_isalpha (buf[i]);
++          spaces += buf[i] == ' ';
++          i++;
++        }
++      if (i - start >= 16 && letters * 2 >= i - start && spaces >= 1)
++        {
++          g_message ("EL721 TA text %s@0x%zx: %.*s", what, start,
++                     (int) MIN (i - start, (gsize) 240), buf + start);
++          logged++;
++        }
++      i++;
++    }
++}
++
+ gboolean
+ el721_qtee_enroll_init (El721Qtee *session, const guint8 *user, gsize user_size,
+                         guint32 template_id,
+@@ -2845,6 +2878,7 @@
+    * copies its first word back to EnrollContext::state (the opcode), the
+    * timeout from +8, and the function status from +12.  Its three capture
+    * metrics are reordered again while copying them to _enroll_status_t. */
++  log_ta_text ("EnrollDo", output, ENROLL_DO_OUT_SIZE);
+   return el721_decode_enroll_output (output, ENROLL_DO_OUT_SIZE, reply, error);
+ }
+ 
+@@ -2863,6 +2897,8 @@
+                     body, sizeof (body), &output, error))
+     return FALSE;
+   decode_common (reply, output);
++  log_ta_text (command == CMD_ENROLL_FINAL ? "EnrollFinal" : "Final", output,
++               FINAL_OUT_SIZE);
+   size = get_u32 (output, 0xa014);
+   if (size > 0xa000)
+     {
+diff -u
+--- a/libfprint/drivers/el721-touch-light.h
++++ b/libfprint/drivers/el721-touch-light.h
+@@ -9,6 +9,26 @@
+ #define EL721_POLL_MS 20
+ #define EL721_PRESENT_POLL_MS 5
+ 
++/* Diagnostics: EL721_SETTLE_MS="100,400,800" cycles the post-HBM settle per
++ * capture.  Unset keeps EL721_LIGHT_SETTLE_US. */
++static inline gint64
++el721_light_settle_us_next (void)
++{
++  static guint n;
++  const char *env = g_getenv ("EL721_SETTLE_MS");
++  g_auto(GStrv) values = NULL;
++  gint64 ms;
++
++  if (!env || !*env)
++    return EL721_LIGHT_SETTLE_US;
++  values = g_strsplit (env, ",", -1);
++  ms = g_ascii_strtoll (values[n++ % g_strv_length (values)], NULL, 10);
++  if (ms <= 0 || ms > 5000)
++    ms = EL721_LIGHT_SETTLE_US / 1000;
++  g_message ("EL721 light settle %" G_GINT64_FORMAT " ms", ms);
++  return ms * 1000;
++}
++
+ static inline guint
+ el721_touch_light_poll_ms (gboolean awaiting_presentation)
+ {
+diff -u
+--- a/libfprint/drivers/el721.c
++++ b/libfprint/drivers/el721.c
+@@ -905,7 +905,7 @@
+               self->light_requested = 0;
+               /* The panel write itself takes time. Settle from completion, not from
+                * before the DDIC command, without blocking the cancellation loop. */
+-              self->capture_deadline = g_get_monotonic_time () + EL721_LIGHT_SETTLE_US;
++              self->capture_deadline = g_get_monotonic_time () + el721_light_settle_us_next ();
+             }
+         }
+       else if (now - self->light_requested >= G_USEC_PER_SEC)

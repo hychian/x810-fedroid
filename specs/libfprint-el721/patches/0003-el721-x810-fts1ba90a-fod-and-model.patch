@@ -1,0 +1,44 @@
+From: x810-fedroid port
+Subject: [PATCH] el721: use the X810 FTS1BA90A FOD bridge, rectangle and model
+
+Point EL721_TOUCH at the X810 ST FTS1BA90A (11-0049), which now exposes
+the same fod_rect/fod_enable/fod_state contract as the X910 Goodix node.
+Use the FOD rectangle from the stock X810 DT (etspi-position 13.30 mm)
+and select model X816, the code the X810 egis_el721 kernel driver reports.
+
+--- a/libfprint/drivers/el721.c	2026-11-28 21:28:11.735954490 -0400
++++ b/libfprint/drivers/el721.c	2026-11-28 21:28:11.775851299 -0400
+@@ -18,7 +18,11 @@
+ #include <glib/gstdio.h>
+ 
+ /* Firmware directory: see el721_qtee_firmware_directory (). */
+-#define EL721_TOUCH "/sys/bus/i2c/devices/13-005d"
++/* SM-X810: ST FTS1BA90A FOD bridge (same sysfs contract as the X910 Goodix). */
++#define EL721_TOUCH "/sys/bus/i2c/devices/11-0049"
++/* Stock X810 DT etspi-position "13.30,0.00,9.10,...": sensor centre 13.30 mm
++ * from the bottom edge; 14.8 mm square around raw (876, 2660), X 0-1751, Y 0-2799. */
++#define EL721_FOD_RECT "798 2582 953 2737\n"
+ #define EL721_PANEL "/sys/class/backlight/ae94000.dsi.0"
+ #define EL721_VISUAL_STATE "/run/gts9u-fingerprint/active"
+ #define EL721_UI_LEASE "/run/gts9u-fingerprint-ui/ready"
+@@ -207,7 +211,7 @@
+   if (self->udfps_active)
+     return TRUE;
+ 
+-  if (!write_child (EL721_TOUCH, "fod_rect", "854 2732 994 2872\n", error) ||
++  if (!write_child (EL721_TOUCH, "fod_rect", EL721_FOD_RECT, error) ||
+       !write_child (EL721_TOUCH, "fod_enable", "0\n", error))
+     return FALSE;
+   if (!read_fod_state (&pressed, &released, &x, &y, &self->fod_sequence,
+--- a/libfprint/drivers/el721-qtee.c	2026-11-28 21:28:11.740778049 -0400
++++ b/libfprint/drivers/el721-qtee.c	2026-11-28 21:28:11.776071716 -0400
+@@ -97,7 +97,8 @@
+  * the matcher configuration.  Operation 90 only stores the table index, so
+  * EnrollInit subsequently answers 29 because the matcher is still absent. */
+ #define CONTROL_SELECT_MODEL 88U
+-#define EL721_MODEL "X916"
++/* SM-X810: the egis_el721 kernel driver reports the reader as X816. */
++#define EL721_MODEL "X816"
+ #define EL721_MODEL_FIELD 10U
+ #define EL721_BDS_MAX (4U * 1024U * 1024U)
+ #define EL721_BDS_CHUNK 0x3000U

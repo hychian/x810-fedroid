@@ -69,6 +69,8 @@ struct ana38407 {
 	struct mutex lock;
 	struct delayed_work fod_watchdog;
 	u16 user_brightness;
+	/* WRDISBV programmed while fod_mode is active (root-tunable). */
+	u16 fod_brightness;
 	bool prepared;
 	bool enabled;
 	bool fod_mode;
@@ -167,9 +169,9 @@ static int ana38407_write_fod_locked(struct ana38407 *ctx, bool enable)
 	if (enable) {
 		/* Revision-D optical FOD + FlatZ sequence from Samsung's panel data. */
 		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0xe0);
-		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x51,
-					     ANA38407_FOD_BRIGHTNESS >> 8,
-					     ANA38407_FOD_BRIGHTNESS & 0xff);
+		mipi_dsi_dcs_write_var_seq_multi(&dsi_ctx, 0x51,
+						 ctx->fod_brightness >> 8,
+						 ctx->fod_brightness & 0xff);
 		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x0a, 0xe0);
 		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xe0, 0x3c, 0xfd, 0xff,
 					     0x15, 0x00, 0x00, 0x66, 0xcc,
@@ -846,8 +848,42 @@ static ssize_t fod_ready_show(struct device *dev,
 static ssize_t fod_brightness_show(struct device *dev,
 				   struct device_attribute *attr, char *buf)
 {
+	struct ana38407 *ctx = ana38407_from_bl_dev(dev);
+	unsigned int value;
+
 	/* Raw WRDISBV programmed by fod_mode, not the desktop's saved value. */
-	return sysfs_emit(buf, "%u\n", ANA38407_FOD_BRIGHTNESS);
+	mutex_lock(&ctx->lock);
+	value = ctx->fod_brightness;
+	mutex_unlock(&ctx->lock);
+
+	return sysfs_emit(buf, "%u\n", value);
+}
+
+/*
+ * The X810 stock DT asks for fingerprint brightness level 585
+ * (etspi-rb "585,-1,-1,FFFFFF"); the X910 asked for 385, which its table maps
+ * to WRDISBV 1623.  The X810 AMSA24VU05 mapping is not known yet, so let root
+ * tune the value.  It takes effect on the next fod_mode enable.
+ */
+static ssize_t fod_brightness_store(struct device *dev,
+				    struct device_attribute *attr,
+				    const char *buf, size_t count)
+{
+	struct ana38407 *ctx = ana38407_from_bl_dev(dev);
+	unsigned int value;
+	int ret;
+
+	ret = kstrtouint(buf, 0, &value);
+	if (ret)
+		return ret;
+	if (value < 1 || value > ANA38407_MAX_BRIGHTNESS)
+		return -EINVAL;
+
+	mutex_lock(&ctx->lock);
+	ctx->fod_brightness = value;
+	mutex_unlock(&ctx->lock);
+
+	return count;
 }
 
 static ssize_t cell_id_show(struct device *dev,
@@ -866,7 +902,7 @@ static ssize_t cell_id_show(struct device *dev,
 static DEVICE_ATTR_RW(fod_mode);
 static DEVICE_ATTR_RW(fod_circle);
 static DEVICE_ATTR_RO(fod_ready);
-static DEVICE_ATTR_RO(fod_brightness);
+static DEVICE_ATTR_RW(fod_brightness);
 static DEVICE_ATTR_RO(cell_id);
 
 static struct attribute *ana38407_bl_attrs[] = {
@@ -979,6 +1015,7 @@ static int ana38407_probe(struct mipi_dsi_device *dsi)
 	mutex_init(&ctx->lock);
 	INIT_DELAYED_WORK(&ctx->fod_watchdog, ana38407_fod_watchdog_work);
 	ctx->user_brightness = ANA38407_MAX_BRIGHTNESS;
+	ctx->fod_brightness = ANA38407_FOD_BRIGHTNESS;
 	ctx->requested_refresh_rate = 60;
 
 	dsi->lanes = 4;

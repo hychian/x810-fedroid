@@ -78,6 +78,10 @@ install -m0644 "$ref"/el721.c "$ref"/el721.h "$ref"/el721-qtee.c \
 	"$src/libfprint/drivers/"
 patch --batch --fuzz=0 -d "$src" -p1 \
 	< "$repo/specs/libfprint-el721/patches/0002-el721-x810-fail-closed-without-fod.patch"
+patch --batch --fuzz=0 -d "$src" -p1 \
+	< "$repo/specs/libfprint-el721/patches/0003-el721-x810-fts1ba90a-fod-and-model.patch"
+patch --batch --fuzz=0 -d "$src" -p1 \
+	< "$repo/specs/libfprint-el721/patches/0004-el721-empty-optical-blob-without-egoptbds.patch"
 # The reference 0003 QTEE patch is malformed; this port carries a valid one.
 git -C "$work/quic-teec" checkout -q -- .
 git -C "$work/quic-teec" apply "$repo/tools/quic-teec-dmabuf-memory-object.patch"
@@ -125,6 +129,8 @@ so=$src/build/libfprint/libfprint-2.so.2.0.0
 nm -D --defined-only "$so" | grep -q ' fp_context_new@'
 grep -q 'fpi_device_el721_get_type ()' "$src/build/libfprint/fpi-drivers.c"
 grep -q 'EL721_TOUCH "/fod_state"' "$src/libfprint/drivers/el721.c"
+grep -q '"/sys/bus/i2c/devices/11-0049"' "$src/libfprint/drivers/el721.c"
+grep -q '#define EL721_MODEL "X816"' "$src/libfprint/drivers/el721-qtee.c"
 
 step 'upstream libfprint unit tests'
 meson test -C "$src/build" --no-rebuild --print-errorlogs

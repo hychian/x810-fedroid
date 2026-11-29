@@ -1,5 +1,7 @@
 # X810 EL721 fingerprint status
 
+> **Desactualizado:** el estado en vivo actual está en [`EL721-LIVE-HANDOFF.md`](EL721-LIVE-HANDOFF.md).
+
 This is a read-only status audit. No sensor SPI/image data, stored templates,
 Android credentials, secure-world provisioning, or fingerprint enrollment was
 accessed.

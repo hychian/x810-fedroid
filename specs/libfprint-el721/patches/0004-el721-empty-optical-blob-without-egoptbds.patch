@@ -1,0 +1,31 @@
+From: x810-fedroid port
+Subject: [PATCH] el721: clear the optical blob when the unit has no egoptbds.dat
+
+One UI keeps egoptbds.dat only under /data/vendor/biometrics/meta and
+regenerates it with update_bds() after a factory reset; until then its
+load_bds() sends operation 81 once with no data. An X810 whose Android
+userdata was formatted has no copy, so do the same instead of failing.
+
+--- a/libfprint/drivers/el721-qtee.c	2026-11-28 21:54:32.936871233 -0400
++++ b/libfprint/drivers/el721-qtee.c	2026-11-28 21:54:32.967343353 -0400
+@@ -2433,6 +2433,20 @@
+   gsize offset = 0;
+   guint32 chunk_index = 0;
+ 
++  g_autofree gchar *bds_path = g_build_filename (session->firmware_directory,
++                                                 "egoptbds.dat", NULL);
++
++  /* SM-X810 without Android: One UI keeps egoptbds.dat only in userdata and
++   * regenerates it (update_bds) after a factory reset.  Until then its
++   * load_bds() sends operation 81 once with no data, i.e. it only clears the
++   * TA's blob.  Do the same when this unit has none. */
++  if (!g_file_test (bds_path, G_FILE_TEST_EXISTS))
++    {
++      g_message ("el721: no egoptbds.dat; clearing the optical blob as One UI "
++                 "does after a factory reset");
++      return el721_qtee_control (session, CONTROL_RESET_BDS, 0, NULL, 0, TRUE,
++                                 error);
++    }
+   if (!load_runtime_file (session, "egoptbds.dat", EL721_BDS_MAX,
+                           &bds, &bds_size, error))
+     return FALSE;
