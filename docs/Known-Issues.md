@@ -20,7 +20,7 @@ reused, and a retired number is simply absent rather than reassigned
 | 11 | libcamera had no sensor helper, so max gain | fixed — helper added, AGC runs |
 | 13 | Charging bypass on 25 W+ chargers | open — Linux driver/API support and verified hardware semantics are missing; not a GNOME-only patch |
 | 14 | Double tap to turn on the screen | fixed — with a GNOME extension UI |
-| 15 | Under-display fingerprint sensor (EgisTec EL721) | open — live EL721/K250A devices and kernel modules are present, but Fedora has no EL721 `libfprint` backend; X810 calibration, FTS1BA90A FOD integration, and safe SPSS/QTEE ownership remain unresolved ([audit](x810-research/FINGERPRINT-LIVE-STATUS.md)) |
+| 15 | Under-display fingerprint sensor (EgisTec EL721) | open — live EL721/K250A devices and kernel modules are present, but no EL721 `libfprint` backend is shipped (an offline Fedora 44 rebase in `specs/libfprint-el721/` builds and passes its protocol tests, and fails closed on X810); X810 calibration, FTS1BA90A FOD integration, and safe SPSS/QTEE ownership remain unresolved ([audit](x810-research/FINGERPRINT-LIVE-STATUS.md)) |
 | 16 | Hardware video decode (iris / VPU 3.0) | fixed for supported stateful V4L2 clients — exact X810 CYG1 firmware is in clean builds and support-RPM updates; FFmpeg/GStreamer hardware decode works. Browser/VLC acceleration and Moonlight live-stream selection remain unsupported or unverified |
 | 17 | Speaker volume capped (~−19 dB) | fixed — Cirrus speaker-protection DSP firmware now loads |
 | 18 | `/`, `/etc`, `/usr` owned by the image build user | fixed — this had silently disabled *every* `tmpfiles.d` entry |

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "libfprint": {
+    "version": "1.94.100",
+    "note": "Same Source0 as Fedora 44 rpms/libfprint (f44 branch)",
+    "url": "https://gitlab.freedesktop.org/libfprint/libfprint/-/archive/v1.94.100/libfprint-v1.94.100.tar.gz",
+    "sha256": "edc90e02f330a7595ceaf37f2c6ec32ed43541347fe936d3273b0bb2524fd19c"
+  },
+  "el721_reference": {
+    "license": "MIT",
+    "repository": "https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra.git",
+    "commit": "bb521073994e17c2dbf1110e7d71d8c6d0ae5795",
+    "path": "packaging/libfprint"
+  },
+  "quic_teec": {
+    "repository": "https://github.com/qualcomm/quic-teec.git",
+    "commit": "736419e25a2036aac3292a10a93e394a90750ca3"
+  },
+  "qcbor": {
+    "repository": "https://github.com/laurencelundblade/QCBOR.git",
+    "commit": "4ace4620d549f22c1163c5b00d3ae0c0dae1d207"
+  }
+}

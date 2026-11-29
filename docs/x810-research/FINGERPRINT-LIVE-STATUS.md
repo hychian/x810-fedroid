@@ -31,10 +31,12 @@ lifetime all need a separately reviewed X810 adaptation. A secure owner may
 hold a DMA mapping for the lifetime of the boot; once initialized, killing or
 restarting it is not a safe recovery method.
 
-Next safe engineering steps are offline only: rebase the reference backend to
-Fedora's libfprint version, add protocol/lifecycle tests, and establish
-owner-supplied X810 calibration provenance without publishing proprietary
-blobs. Do not start SPSS/QTEE, load its IRQ module, stage TAs, or call secure
+Next safe engineering steps are offline only. The reference backend is now
+rebased to Fedora 44's libfprint 1.94.100 with its protocol/lifecycle tests
+(`specs/libfprint-el721/`, `tools/build-x810-libfprint-el721.sh`); probe
+fails closed on the X810 until a touch/FOD adaptation exists. Remaining
+offline work: the FTS1BA90A FOD adaptation and owner-supplied X810
+calibration provenance without publishing proprietary blobs. Do not start SPSS/QTEE, load its IRQ module, stage TAs, or call secure
 credential operations as an exploratory test. A later live test needs a
 separate explicit plan covering boot-only ownership, reboot recovery, and no
 enrollment/deletion of prints.

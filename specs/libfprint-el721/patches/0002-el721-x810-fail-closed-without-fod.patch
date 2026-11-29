@@ -1,0 +1,23 @@
+From: x810-fedroid port
+Subject: [PATCH] el721: fail closed without the touch FOD interface
+
+The reference driver hard-codes the SM-X910 Goodix FOD node. On the SM-X810
+the EL721 platform device still reports EGISTEC/EL721, so probe would
+expose a reader whose open() loads the TA and writes X910 FOD geometry.
+Report NOT_SUPPORTED until an X810 touch/FOD adaptation exists.
+
+--- a/libfprint/drivers/el721.c
++++ b/libfprint/drivers/el721.c
+@@ -1144,6 +1144,12 @@
+   g_strchomp (name);
+   if (!g_str_equal (vendor, "EGISTEC") || !g_str_equal (name, "EL721"))
+     goto unsupported;
++  /* SM-X810: the reference driver drives the SM-X910 Goodix FOD interface.
++   * The X810 uses an ST FTS1BA90A at 11-0049 with no such interface, so do
++   * not expose the reader (and never open QTEE) until a reviewed X810
++   * touch/FOD adaptation replaces EL721_TOUCH. */
++  if (!g_file_test (EL721_TOUCH "/fod_state", G_FILE_TEST_EXISTS))
++    goto unsupported;
+   fpi_device_probe_complete (device, "gts9u-el721", "EgisTec EL721 UDFPS", NULL);
+   return;
+ 
