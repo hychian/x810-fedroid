@@ -1,0 +1,66 @@
+# X810 FOD touch bridge (FTS1BA90A) — draft
+
+Status: **draft, compile-tested only.** Not built into any release, not run on
+a tablet. Groundwork for issue #15; it touches only the touchscreen
+controller's sponge (RAM) and never SPSS/QTEE, trustlets or credentials.
+
+## Why
+
+The EL721 libfprint backend (`specs/libfprint-el721/`) needs a touch-side
+contact source: it arms an FOD rectangle, waits for a finger in it and keeps
+that finger away from the desktop. On the SM-X910 this is a Goodix bridge at
+`13-005d`. The X810's ST FTS1BA90A (`11-0049`) only exposed
+`double_tap_to_wake`. The panel side already exists on X810
+(`/sys/class/backlight/ae94000.dsi.0`: `fod_mode`, `fod_ready`, `fod_circle`,
+`fod_brightness`, `cell_id`), so the touch bridge is the missing piece.
+
+## What the draft adds to `kernel/files/fts1ba90a.c`
+
+Same sysfs contract as the X910 Goodix bridge, on the I2C device:
+
+| Attribute | Mode | Content |
+|---|---|---|
+| `fod_rect` | root rw | `left top right bottom`, raw controller coordinates (X 0–1751, Y 0–2799) |
+| `fod_property` | root rw | Samsung press policy 0–3 (default 3) |
+| `fod_enable` | root rw | writes rect, sets sponge PRESS mode bit, writes press property |
+| `fod_state` | ro, pollable | `<idle|pressed|released|out|vi> <x> <y> <sequence>` |
+
+- Generalised sponge write (`0xAA` + BE offset + data, then `0xC0` notify — the
+  framing the driver already used for double tap). The sponge mode byte is
+  cached so FOD and double-tap-to-wake no longer overwrite each other's bit.
+- FOD gesture frames (eid 2, Samsung feature, sponge type 3; id 1/2/3/4 =
+  press/release/out/vi) are published and never reach the input device.
+- Contacts that start inside the rectangle while FOD is enabled are withheld
+  from the desktop until their physical release (also across FOD disable), and
+  the first in-rectangle PRESS is published for firmware that omits the FOD
+  gesture. These semantics mirror the three X910 follow-up patches.
+- Suspend closes the FOD session (mode bit cleared while powered, state reset,
+  pollers woken); userspace must re-arm after resume.
+
+## FOD rectangle
+
+`egis_el721` exposes `position` = `13.30,0.00,9.10,9.10,14.80,14.80,12.00,12.00,5.00`
+(currently the driver default; its provenance is not recorded). Field 1 is the
+sensor centre's distance from the bottom edge in mm, field 2 the horizontal
+offset, field 5/6 the touch-area size in mm. Applying that reading to the X910
+string (`16.70,…`, 196×313 mm, 1848×2960) gives `854 2731 993 2871`, within one
+pixel of its physically validated `854 2732 994 2872`. For the X810 panel
+(167×267 mm, 1752×2800):
+
+```
+fod_rect = 798 2582 953 2737   (centre 876,2660)
+```
+
+## Not yet verified
+
+1. Sponge offsets `0x14` (press property) and `0x4b` (FOD rect), mode bit 4 and
+   the FOD gesture ids are Samsung's common `sec_input` layout as used on the
+   X910; confirm against Samsung's SM-X810 `stm_ts` source.
+2. Raw Y orientation of the FTS1BA90A vs the Goodix (sensor near Y=2799 assumed).
+3. The `13.30` position value against Samsung's X810 device tree.
+4. On-device behaviour. The driver is built in (`CONFIG_TOUCHSCREEN_FTS1BA90A=y`),
+   so testing needs a kernel/boot-image build, not a module swap.
+
+Build check: linux 7.2 + `kernel/prepare.sh`, running config, clang 22.1.8,
+`make W=1 drivers/input/touchscreen/fts1ba90a.o` with no warnings;
+`checkpatch.pl --strict` clean.
