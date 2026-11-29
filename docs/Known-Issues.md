@@ -41,6 +41,7 @@ reused, and a retired number is simply absent rather than reassigned
 | 34 | USB-C port stops detecting devices after an OTG detach | fixed in kernel source — TCPM hung in `SRC_ATTACH_WAIT` because the SM5714 never reported VBUS falling after OTG boost was switched off; verified on-device (repeated replugs enumerate) |
 | 35 | Every USB 3 device falls back to USB 2.0 (480 Mbit/s) | fix built and flashed, on-device verification pending — the PS5169 redriver was only a retimer, so plain USB mode never left SAFE; it now also registers as a Type-C mode-switch |
 | 36 | Short charging gaps on every PPS keepalive | fix built and flashed, measurement below 90 % pending — the VBUS settle wait no longer waits for an SM5440 ADC sample that refreshes only once per second |
+| 37 | firewalld exits at boot, leaving no firewall | fix in kernel config — `CONFIG_NFT_FIB_INET=m` added; needs the next kernel/boot-image release. Workaround: `IPv6_rpfilter=no` in `/etc/firewalld/firewalld.conf` |
 
 Haptics are enabled in the kernel source (stock-active-high GPIO18 plus
 `gpio-vibra`) and included in the kernel release; physical vibration is confirmed
@@ -507,3 +508,21 @@ GMU2HOST_INTR_INFO, although it only handles the CM3 fault bit. The HFI
 response and GPU power acknowledgement bits are polled by other code; clearing
 one before its waiter sees it loses the response. The new kernel patch limits
 the clear to CM3_FAULT. The candidate was built on devnode and flashed to the X810. After three hours of GNOME use, the user reports stable operation; the current boot has no GX_BW_PERF_VOTE timeout or unexpected-message entries.
+
+### 34 — firewalld exits at boot, leaving no firewall
+
+`firewalld.service` is enabled but goes inactive about two seconds after boot,
+logging `'python-nftables' failed: ... Error: Could not process rule: No such
+file or directory`, then failing to load both the user and the stock
+configuration. Fedora's default `IPv6_rpfilter=strict` makes firewalld add its
+reverse-path filter to an `inet` table using the nftables `fib` expression,
+which needs `nft_fib_inet`. The mainline base config builds `nft_fib_ipv4` and
+`nft_fib_ipv6` but leaves `CONFIG_NFT_FIB_INET` unset, so that rule (and with
+it the whole atomic ruleset) is rejected.
+
+Confirmed on an SM-X810 running `linux-x810-7.2.0-0.1`: the module is absent
+from `/lib/modules/$(uname -r)`, and setting `IPv6_rpfilter=no` lets firewalld
+start with the `public` zone on `wlp1s0`. The kernel fragment now enables
+`CONFIG_NFT_FIB_INET=m`. After installing a kernel with it, restore
+`IPv6_rpfilter=strict` and restart firewalld to get the reverse-path filter
+back.
