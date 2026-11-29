@@ -1,7 +1,7 @@
 # X810 FOD touch bridge (FTS1BA90A) — draft
 
-Status: **draft, compile-tested only.** Not built into any release, not run on
-a tablet. Groundwork for issue #15; it touches only the touchscreen
+Status: **draft, first on-device test passed (2026-11-28).** Not built into
+any release. Groundwork for issue #15; it touches only the touchscreen
 controller's sponge (RAM) and never SPSS/QTEE, trustlets or credentials.
 
 ## Why
@@ -70,6 +70,26 @@ Script: `tools/x810-fod-locate.py` (root; lights nothing itself).
 - Provisional rectangle from the measurement (14.8 mm square):
   `816 2518 972 2674`. Repeat with careful, centred taps before relying on it.
 
+## On-device FOD state test (2026-11-28)
+
+Test boot image with this driver flashed to the X810 (`boot`, sha256
+`9697a287…`); fw 0x0079, config 0x0016, main 0x2716. The driver probed with no
+errors, the four `fod_*` attributes appeared on `11-0049` and normal touch kept
+working. `tools/x810-fod-state-test.sh` (root) wrote rect
+`744 2446 1044 2746` (300 raw units around the measured centre), enabled FOD,
+polled `fod_state` every 50 ms for 60 s and then disabled it.
+
+- All writes returned 0; read-back `enable=1`, `property=3`.
+- 26 `pressed`/`released` pairs from fingers on the sensor, coordinates
+  x 813–894, y 2520–2687, mean about **(855, 2577)**, consistent with the
+  location test.
+- Disable returned 0 and left `idle 0 0 79`; no kernel log messages.
+- `sequence` advances by 3 per press/release pair, so one intermediate
+  publication per pair was not seen by the 50 ms poll. Check with `poll()` on
+  `fod_state`.
+- No `out` state was seen. It is not known whether a touch outside the
+  rectangle was made during the run, so the `out` path is still untested.
+
 ## Not yet verified
 
 1. Sponge offsets `0x14` (press property) and `0x4b` (FOD rect), mode bit 4 and
@@ -78,8 +98,9 @@ Script: `tools/x810-fod-locate.py` (root; lights nothing itself).
 2. ~~Raw Y orientation~~ — confirmed by the location test above.
 3. The `13.30` position value: contradicted by the location test (~19.4 mm
    measured); check Samsung's X810 device tree `etspi-position`.
-4. On-device behaviour. The driver is built in (`CONFIG_TOUCHSCREEN_FTS1BA90A=y`),
-   so testing needs a kernel/boot-image build, not a module swap.
+4. ~~On-device behaviour~~ — press/release confirmed by the state test above.
+   Still open: the `out` and `vi` states, the extra sequence step, suspend and
+   resume with FOD armed, and the EL721 backend driving it end to end.
 
 Build check: linux 7.2 + `kernel/prepare.sh`, running config, clang 22.1.8,
 `make W=1 drivers/input/touchscreen/fts1ba90a.o` with no warnings;
