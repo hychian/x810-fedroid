@@ -38,6 +38,9 @@ reused, and a retired number is simply absent rather than reassigned
 | 31 | Fine visual artifacts in GTK4 controls | mitigated by the global `GSK_GPU_DISABLE=merge` profile in rootfs/updater RPM; owner reported clean UI at normal speed with Vulkan/Turnip retained. This is a userspace workaround, not a driver fix |
 | 32 | External-display output/modesetting | open — current external-only mode shows a solid blue screen; the tablet panel works normally after disconnecting the monitor. Kernel DPU resource-reassignment patch is present, but does not fix this symptom |
 | 33 | Adreno 740 GMU HFI timeouts can stall the desktop | fix verified on-device: user reports three hours of GNOME use without freezes; no matching HFI errors in current boot |
+| 34 | USB-C port stops detecting devices after an OTG detach | fixed in kernel source — TCPM hung in `SRC_ATTACH_WAIT` because the SM5714 never reported VBUS falling after OTG boost was switched off; verified on-device (repeated replugs enumerate) |
+| 35 | Every USB 3 device falls back to USB 2.0 (480 Mbit/s) | fix built and flashed, on-device verification pending — the PS5169 redriver was only a retimer, so plain USB mode never left SAFE; it now also registers as a Type-C mode-switch |
+| 36 | Short charging gaps on every PPS keepalive | fix built and flashed, measurement below 90 % pending — the VBUS settle wait no longer waits for an SM5440 ADC sample that refreshes only once per second |
 
 Haptics are enabled in the kernel source (stock-active-high GPIO18 plus
 `gpio-vibra`) and included in the kernel release; physical vibration is confirmed
@@ -160,6 +163,47 @@ udev-rule files match repository source; the installed recovery helper differs
 only in its shell interpreter path. GNOME auto-rotation UI/integration remains
 open. Do not manually restart remoteproc or sensorspd while the tablet is
 unattended, since a failed attach can interrupt audio.
+
+### 34 — USB-C port stops detecting devices after an OTG detach
+
+After a host-mode (OTG) device was removed, TCPM stayed in `SRC_ATTACH_WAIT`
+and no later device or charger was seen until reboot. `sm5714_usbpd`'s
+`get_vbus` reports VBUS present while the OTG boost is on, but nothing told
+TCPM when the boost was turned off, so the `vbus_vsafe0v` condition was never
+re-evaluated. `set_vbus(false)` now schedules a 50 ms delayed work that calls
+`tcpm_vbus_change()` once OTG is really off (skipped during a PR swap). The
+work is cancelled on re-enable and on port unregister. Verified: four or more
+consecutive replugs of a USB stick enumerate, and an unpowered M.2 enclosure no
+longer wedges the port.
+
+### 35 — USB 3 devices fall back to USB 2.0
+
+The Parade PS5169 redriver between the SoC QMP PHY and the connector stayed in
+SAFE mode (reg `0x40` = `0x80`) for ordinary USB attaches. TCPM announces plain
+USB through `typec_set_mode()`, which reaches only `mode-switch` devices;
+retimers are driven only by alternate modes, and `ps5169` registered only a
+retimer plus an orientation switch. Live proof: writing the driver's own USB
+sequence (`0x40`=`c0`/`d0`, `a0`=`02`, `04`=`00`, `8d`=`01`, `90`=`01`) after attach made
+a SanDisk stick enumerate as `SuperSpeed … 5000`.
+
+`ps5169` now also registers a `typec_mux_dev` when the DT node carries
+`mode-switch` (added to `redriver@28`). The port mode from the mux and the
+alternate-mode state from the retimer are tracked separately, so DisplayPort
+keeps its existing path and a DTB without the property behaves exactly as
+before. Pending on-device: SuperSpeed in both orientations, charger detection,
+DP dock regression check. A UGREEN M.2 USB-C enclosure (worked on One UI)
+showed no USB 2 or SS activity even with the lanes forced on; still open.
+
+### 36 — PPS keepalive charging gaps
+
+Each 2.5 s PPS refresh parks the SM5440 2:1 pump and then waits in
+`sm5440_wait_vbus_settled()` for the VBUS ADC to reach the new target. The
+SM5440 ADC refreshes only about once per second in continuous mode (with or
+without averaging), so the wait often ran close to a full second with no charge
+current. The pre-park VBUS sample is now taken as the "stale" value, polling
+starts at 20 ms and backs off to 50 ms, and a reading equal to the stale sample
+is accepted after a 100 ms dwell. Direct charging runs only below 90 %; the
+gap length still has to be measured there.
 
 ### 13 — Charging bypass on 25 W+ chargers
 
