@@ -303,4 +303,23 @@ case "${X810_SUSPEND_EXPERIMENTAL:-0}" in
         ;;
 esac
 
+# Experimental UFS PHY resume sequencing, separate from the IPCC candidate
+# because it changes storage power sequencing. Opt-in only:
+# X810_UFS_EXPERIMENTAL=1. See experimental/ufs-resume/README.md.
+case "${X810_UFS_EXPERIMENTAL:-0}" in
+    0)
+        ;;
+    1)
+        for p in "$here"/experimental/ufs-resume/*.patch; do
+            [ -f "$p" ] || continue
+            echo ">>> applying opt-in X810 UFS resume candidate: $(basename "$p")"
+            patch --batch --fuzz=0 --forward -p1 < "$p"
+        done
+        ;;
+    *)
+        echo "X810_UFS_EXPERIMENTAL must be 0 or 1" >&2
+        exit 2
+        ;;
+esac
+
 echo ">>> kernel tree prepared: $(make ARCH=arm64 kernelrelease 2>/dev/null || true)"

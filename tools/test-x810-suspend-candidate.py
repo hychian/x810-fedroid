@@ -15,6 +15,7 @@ PREPARE = REPO / "kernel/prepare.sh"
 PATCH = REPO / "kernel/experimental/suspend/ipcc-mask-summary-x810.patch"
 DEFAULT_PATCHES = REPO / "kernel/patches"
 DTS = REPO / "kernel/files/sm8550-samsung-gts9wifi.dts"
+UFS_PATCH = REPO / "kernel/experimental/ufs-resume/qmp-ufs-kalama-resume-x810.patch"
 
 
 def check_static_contract() -> None:
@@ -31,6 +32,15 @@ def check_static_contract() -> None:
     assert "IRQF_TRIGGER_HIGH | IRQF_NO_THREAD" in patch
     assert "qmp-ufs" not in patch.lower()
     assert '"samsung,gts9pwifi", "samsung,gts9wifi"' in dts
+
+    ufs = UFS_PATCH.read_text()
+    assert '"${X810_UFS_EXPERIMENTAL:-0}"' in prepare
+    assert '"$here"/experimental/ufs-resume/*.patch' in prepare
+    assert 'X810_UFS_EXPERIMENTAL must be 0 or 1' in prepare
+    assert not (DEFAULT_PATCHES / UFS_PATCH.name).exists(), "UFS candidate leaked into default patch directory"
+    assert "samsung,gts9uwifi" not in ufs.split("\n---", 1)[-1].split("diff --git", 1)[-1]
+    # Both changed paths (pull-down helper and PCS reset) must be board-scoped.
+    assert ufs.count('of_machine_is_compatible("samsung,gts9pwifi")') == 2
 
 
 def check_patch_applies(kernel_tree: Path) -> None:
