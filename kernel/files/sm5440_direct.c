@@ -86,6 +86,8 @@
 #define SM5440_MAX_RETRY_MS		30000
 #define SM5440_QUIET_RETRY_MS		300000
 #define SM5440_MAX_FAILS		5
+/* Minimum parked dwell after PS_RDY before a stale ADC sample is accepted. */
+#define SM5440_STALE_ADC_DWELL_MS	100
 
 /*
  * TCPM answers -EAGAIN while its state machine is not in SNK_READY, or while the
@@ -704,8 +706,10 @@ static int sm5440_pump_on(struct sm5440_direct *sm)
  * latches REVBLK if the pump is switching across that step.  Let the SM5440's
  * own ADC prove the physical bus is ready before touching CHG_ON.
  */
-static int sm5440_wait_vbus_settled(struct sm5440_direct *sm, int target_mv)
+static int sm5440_wait_vbus_settled(struct sm5440_direct *sm, int target_mv,
+				    int stale_mv)
 {
+	unsigned long start = jiffies;
 	int vbus_mv = 0;
 	int i;
 
@@ -717,12 +721,32 @@ static int sm5440_wait_vbus_settled(struct sm5440_direct *sm, int target_mv)
 	 * sleeping a fixed 100 ms per attempt and waiting up to three seconds.
 	 */
 	for (i = 0; i < 30; i++) {
-		msleep(i ? 50 : 20);
+		msleep(i == 0 ? 20 : i < 5 ? 25 : 50);
 		vbus_mv = sm5440_adc_vbus_mv(sm);
 		if (vbus_mv < 0)
 			return vbus_mv;
 		if (vbus_mv >= target_mv - 500)
 			return 0;
+		/*
+		 * In continuous mode the SM5440 refreshes its result registers only
+		 * about once per second (measured on X810 with and without 32x
+		 * averaging), so after a park the ADC normally still holds the exact
+		 * loaded sample taken while the pump was running.  That repeated
+		 * value is not evidence of a low bus: it was a healthy operating
+		 * point, and TCPM only returned after the source's PS_RDY, which USB
+		 * PD sends once its output is stable.  Accept it after a fixed
+		 * dwell instead of idling the pump for up to a second.  A *fresh*
+		 * low sample still keeps waiting, and pump_on() still requires
+		 * VBUSPOK before charging resumes.
+		 */
+		if (stale_mv > 0 && vbus_mv == stale_mv &&
+		    time_after_eq(jiffies, start +
+				  msecs_to_jiffies(SM5440_STALE_ADC_DWELL_MS))) {
+			dev_dbg(sm->dev,
+				"PPS settle: ADC still holds pre-park %dmV after %ums; re-arming\n",
+				vbus_mv, jiffies_to_msecs(jiffies - start));
+			return 0;
+		}
 	}
 
 	dev_warn(sm->dev, "PPS bus did not settle: target=%dmV measured=%dmV\n",
@@ -745,7 +769,7 @@ static int sm5440_pt_rearm_check(struct sm5440_direct *sm, const char *stage);
  */
 static int sm5440_renegotiate_pps(struct sm5440_direct *sm)
 {
-	int target_mv;
+	int target_mv, stale_mv;
 	int ret;
 
 	/* Sample VBAT before parking the pump.  Its terminal voltage shifts when
@@ -756,6 +780,12 @@ static int sm5440_renegotiate_pps(struct sm5440_direct *sm)
 	target_mv = sm5440_next_pps_target_mv(sm);
 	if (target_mv < 0)
 		return target_mv;
+
+	/* Loaded bus sample from the running pump; see wait_vbus_settled().
+	 * Pass-through keeps the original fresh-sample-only gate. */
+	stale_mv = sm->passthrough_active ? 0 : sm5440_adc_vbus_mv(sm);
+	if (stale_mv < 0)
+		return stale_mv;
 
 	ret = sm5440_pump_off(sm);
 	if (ret)
@@ -770,7 +800,7 @@ static int sm5440_renegotiate_pps(struct sm5440_direct *sm)
 	if (ret)
 		return ret;
 
-	ret = sm5440_wait_vbus_settled(sm, sm->target_mv);
+	ret = sm5440_wait_vbus_settled(sm, sm->target_mv, stale_mv);
 	if (ret)
 		return ret;
 	if (sm->passthrough_active) {
@@ -1111,7 +1141,7 @@ static int sm5440_start(struct sm5440_direct *sm, bool manual_pt)
 	if (ret)
 		goto restore;
 
-	ret = sm5440_wait_vbus_settled(sm, target_mv);
+	ret = sm5440_wait_vbus_settled(sm, target_mv, 0);
 	if (ret)
 		goto restore;
 	if (manual_pt) {
