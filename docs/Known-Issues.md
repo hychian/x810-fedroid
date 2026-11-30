@@ -24,7 +24,7 @@ reused, and a retired number is simply absent rather than reassigned
 | 16 | Hardware video decode (iris / VPU 3.0) | fixed for supported stateful V4L2 clients — exact X810 CYG1 firmware is in clean builds and support-RPM updates; FFmpeg/GStreamer hardware decode works. Browser/VLC acceleration and Moonlight live-stream selection remain unsupported or unverified |
 | 17 | Speaker volume capped (~−19 dB) | fixed — Cirrus speaker-protection DSP firmware now loads |
 | 18 | `/`, `/etc`, `/usr` owned by the image build user | fixed — this had silently disabled *every* `tmpfiles.d` entry |
-| 19 | Kernel log flooded by ADSP handover messages | fixed — the repeat is logged at debug level now |
+| 19 | Kernel log flooded by ADSP handover messages | fixed — the repeat is logged at debug level, and the handover IRQ is now masked after the first handover (X910 release patch; pending on-device confirmation) |
 | 20 | Wi-Fi dead on the 7.2.1–7.2.6 stable kernels | open — pinned to 7.2.0 |
 | 21 | PipeWire speaker streams fail to link | fixed — system-wide WirePlumber configuration is packaged, and the owner confirms stereo playback works |
 | 22 | GNOME camera clients cannot open `root:video` camera nodes | fixed in installer and support-RPM upgrade path; front/rear camera capture is confirmed working |
