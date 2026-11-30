@@ -112,6 +112,7 @@ is not seen at all.
 | Daemon | `hexagonrpcd` 0.4.0, with two port patches |
 | Desktop | `iio-sensor-proxy` built with libssc |
 | Exposed | accelerometer, rotation vector, ambient light, compass |
+| Light stream | libssc selects Samsung's `auto_brightness` datatype on SM-X810 (as the X910 HAL does); `LIBSSC_LIGHT_DATA_TYPE=ambient_light` in the `iio-sensor-proxy` environment restores the upstream stream. Not yet validated on X810 |
 
 The sensors live behind the ADSP's sensor core, not on an AP I2C bus. The port
 includes `hexagonrpcd` and a patched `iio-sensor-proxy`. On the 2026-09-29

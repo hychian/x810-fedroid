@@ -1,0 +1,69 @@
+Select the light stream Samsung's SM8550 tablet HAL enables (SM-X810).
+
+Adapted from the MIT SM-X910 port (agcarbajo/ubuntu-galaxy-tab-s9-ultra,
+packaging/sensors/use-samsung-auto-brightness.patch): rooted One UI tracing
+on the X910 showed the HAL enabling auto_brightness, not ambient_light, and
+ambient_light alone produced no samples. Scoped to samsung,gts9pwifi here;
+LIBSSC_LIGHT_DATA_TYPE=ambient_light restores the upstream stream without a
+rebuild. Not yet validated on X810 hardware.
+
+diff --git a/src/libssc-sensor-light.c b/src/libssc-sensor-light.c
+index e0bd99a..ed77640 100644
+--- a/src/libssc-sensor-light.c
++++ b/src/libssc-sensor-light.c
+@@ -16,6 +16,7 @@
+  * along with this program. If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <string.h>
+ #include "libssc-client-private.h"
+ #include "libssc-common-private.h"
+ #include "ssc-common.pb-c.h"
+@@ -265,6 +266,38 @@ ssc_sensor_light_new_finish (GAsyncResult *result, GError **error)
+ 	return SSC_SENSOR_LIGHT (sensor);
+ }
+ 
++/*
++ * Samsung's SM8550 tablet HAL enables the auto_brightness datatype
++ * (sns_ambient_light.proto, first float is lux); the physical ambient_light
++ * stream produced no samples on the SM-X910. Use it on the SM-X810 too.
++ * LIBSSC_LIGHT_DATA_TYPE=ambient_light|auto_brightness overrides the choice.
++ */
++static const gchar *
++light_data_type (void)
++{
++	g_autofree gchar *compatible = NULL;
++	const gchar *override = g_getenv ("LIBSSC_LIGHT_DATA_TYPE");
++	gsize length = 0;
++	gsize offset;
++
++	if (g_strcmp0 (override, "ambient_light") == 0)
++		return "ambient_light";
++	if (g_strcmp0 (override, "auto_brightness") == 0)
++		return "auto_brightness";
++
++	/* compatible is a NUL-separated list; ABL entries precede the board's. */
++	if (g_file_get_contents ("/sys/firmware/devicetree/base/compatible",
++	                         &compatible, &length, NULL)) {
++		for (offset = 0; offset < length;
++		     offset += strlen (compatible + offset) + 1) {
++			if (g_str_equal (compatible + offset, "samsung,gts9pwifi"))
++				return "auto_brightness";
++		}
++	}
++
++	return "ambient_light";
++}
++
+ void
+ ssc_sensor_light_new (GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+@@ -274,7 +307,7 @@ ssc_sensor_light_new (GCancellable *cancellable, GAsyncReadyCallback callback, g
+ 			cancellable,
+ 			callback,
+ 			user_data,
+-			SSC_SENSOR_DATA_TYPE, "ambient_light",
++			SSC_SENSOR_DATA_TYPE, light_data_type (),
+ 			NULL);
+ }
+ 

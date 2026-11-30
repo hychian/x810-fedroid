@@ -31,6 +31,19 @@ def main() -> int:
         raise SystemExit("libssc wait ignores the GTask caller's thread-default context")
 
     print("PASS: libssc SSC waits block on the owning context/condition instead of spinning")
+
+    light = (source_root / "src/libssc-sensor-light.c").read_text(encoding="utf-8")
+    for required in (
+        '"samsung,gts9pwifi"',
+        'g_getenv ("LIBSSC_LIGHT_DATA_TYPE")',
+        "SSC_SENSOR_DATA_TYPE, light_data_type (),",
+        'return "ambient_light";',
+    ):
+        if required not in light:
+            raise SystemExit(f"libssc X810 light datatype selection missing: {required}")
+    if "gts9uwifi" in light:
+        raise SystemExit("libssc light selection still targets the SM-X910")
+    print("PASS: libssc uses auto_brightness on SM-X810 with an ambient_light override")
     return 0
 
 
