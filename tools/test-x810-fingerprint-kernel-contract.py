@@ -180,6 +180,23 @@ class FingerprintKernelContractTests(unittest.TestCase):
         self.assertIn('for module in egis_el721 snvm; do', spec)
         self.assertIn('required fingerprint module missing from kernel RPM', spec)
 
+    def test_qcomtee_large_object_bridge_follows_tzmem_pool(self):
+        # prepare.sh applies patches in glob order; the bridge patch only
+        # applies on top of the tzmem pool patch.
+        patches = sorted(p.name for p in (ROOT / "kernel/patches").glob("*.patch"))
+        pool = patches.index("qcomtee-use-tzmem-pool.patch")
+        bridge = patches.index("qcomtee-zz-bridge-large-objects.patch")
+        self.assertLess(pool, bridge)
+        body = (ROOT / "kernel/patches/qcomtee-zz-bridge-large-objects.patch"
+                ).read_text(encoding="utf-8")
+        self.assertIn("+++ b/drivers/tee/qcomtee/shm.c", body)
+        self.assertIn("qcomtee_bridged_alloc", body)
+        # Diagnostic-only QTEE patches from the X910 port stay out.
+        for name in ("qcomtee-allow-admin-null-credentials.patch",
+                     "qcomtee-add-securefp-loader.patch",
+                     "qcomtee-add-securefp-probe.patch"):
+            self.assertNotIn(name, patches)
+
 
 if __name__ == "__main__":
     unittest.main()
