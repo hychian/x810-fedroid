@@ -205,6 +205,23 @@ starts at 20 ms and backs off to 50 ms, and a reading equal to the stale sample
 is accepted after a 100 ms dwell. Direct charging runs only below 90 %; the
 gap length still has to be measured there.
 
+### 25a — Sensors stop when /vendor comes from a non-stock build
+
+The sensor chain reads `/vendor/etc/sensors` from the shared `super`
+partition. A Lineage 24 test build there ships 29 of the 35 stock EZI2 sensor
+configs and lacks `kailua_lsm6dso_0_0`, `lsm6dso_0` (accel/gyro, so no
+auto-rotation), `sns_gyro_cal`, `kailua_ak991x_0`, `kailua_irq` and
+`kailua_default_sensors`. The persist registry cache still lists them, so
+`gts9wifi-sensor-registry-perms` correctly refuses to stage the tree. The
+shared 29 files and `sns_reg_config` are byte-identical to stock.
+
+Local fix: extract the stock vendor's `etc/sensors` (AP tar → `super.img` →
+`lpunpack -p vendor` → EROFS) to `/var/lib/x810-stock-sensors/etc/sensors`,
+set each config mtime to the value in the persist cache, and add a drop-in
+with `BindReadOnlyPaths=/var/lib/x810-stock-sensors/etc/sensors:/vendor/etc/sensors`
+for that service only. Neither `super` nor persist is written. The
+Lineage build itself also needs these six files in its proprietary-files list.
+
 ### 13 — Charging bypass on 25 W+ chargers
 
 Running the tablet from the adapter instead of the battery pack, with a toggle
