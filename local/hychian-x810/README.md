@@ -57,7 +57,8 @@ Recuperación: OrangeFox → Install Image → imagen de la microSD → partici�
 
 ## Configuración local (`etc/`)
 
-`pkexec sh local/hychian-x810/restore-local.sh [dir-sensores-stock]` la reaplica:
+`pkexec sh local/hychian-x810/restore-local.sh [dir-sensores-stock]` la reaplica.
+Para una reinstalación completa de Fedora, ver `REINSTALL.md`.
 
 - `x810-power-profile-tuning.json`: perfil Performance con `cpu_boost=false`
   (qcom-cpufreq-hw no tiene boost; evita el flood "Cannot enable BOOST").
