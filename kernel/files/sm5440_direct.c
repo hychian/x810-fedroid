@@ -86,6 +86,8 @@
 #define SM5440_MAX_RETRY_MS		30000
 #define SM5440_QUIET_RETRY_MS		300000
 #define SM5440_MAX_FAILS		5
+/* Re-probe a source that refused PPS at most this often while it stays attached. */
+#define SM5440_NO_PPS_RECHECK_MS	(30 * 60 * 1000)
 /* Minimum parked dwell after PS_RDY before a stale ADC sample is accepted. */
 #define SM5440_STALE_ADC_DWELL_MS	100
 
@@ -204,6 +206,9 @@ struct sm5440_direct {
 	unsigned int passthrough_discharge_samples;
 	bool restore_pending;
 	bool suspending;
+	/* The attached source answered PPS activation with -EOPNOTSUPP (no APDO). */
+	bool source_no_pps;
+	unsigned long no_pps_since;
 	struct notifier_block pm_nb;
 };
 
@@ -425,6 +430,18 @@ static int sm5440_negotiate_pps(struct sm5440_direct *sm, int vbat_uv,
 	int ma, mv, ret;
 
 	ret = sm5440_psy_retry(sm, POWER_SUPPLY_PROP_ONLINE, 2);
+	if (ret == -EOPNOTSUPP && !manual_pt) {
+		/* TCPM found no APDO in the source capabilities.  Remember it, so
+		 * the pack is not taken away from the switching charger again for
+		 * a request that cannot succeed until the source changes.
+		 */
+		if (!sm->source_no_pps)
+			dev_info(sm->dev,
+				 "source advertises no PPS APDO; staying on fixed PD until it is detached\n");
+		sm->source_no_pps = true;
+		sm->no_pps_since = jiffies;
+		return ret;
+	}
 	if (ret) {
 		dev_warn_ratelimited(sm->dev,
 			"TCPM PPS activation request failed: %d\n", ret);
@@ -1378,12 +1395,26 @@ static void sm5440_work(struct work_struct *work)
 		} else if (!sm5714_battery_fast_charge_enabled()) {
 			delay = msecs_to_jiffies(SM5440_RETRY_MS);
 			goto out;
+		} else if (sm->source_no_pps) {
+			/* Polled every SM5440_RETRY_MS, so a detach is seen. */
+			if (sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_ONLINE) <= 0 ||
+			    time_after(jiffies, sm->no_pps_since +
+				       msecs_to_jiffies(SM5440_NO_PPS_RECHECK_MS))) {
+				sm->source_no_pps = false;
+				sm->fails = 0;
+			}
+			delay = msecs_to_jiffies(SM5440_RETRY_MS);
+			goto out;
 		} else if (!sm5440_eligible(sm)) {
 			delay = msecs_to_jiffies(SM5440_RETRY_MS);
 			goto out;
 		}
 		ret = sm5440_start(sm, manual_pt);
 		if (ret) {
+			if (!manual_pt && sm->source_no_pps && ret == -EOPNOTSUPP) {
+				delay = msecs_to_jiffies(SM5440_RETRY_MS);
+				goto out;
+			}
 			if (manual_pt)
 				sm5440_pt_disarm(sm, "start failure");
 			dev_warn(sm->dev, "direct-charge start failed: %d\n", ret);
