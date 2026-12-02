@@ -30,6 +30,12 @@ install -D -m 0644 "$E/systemd/system/x810-powerkey.service.d/50-local-lock-blan
 # --- Suspend: unmask, lid = suspend, deep, GNOME idle suspend back on
 sh "$here/dev-tools/enable-suspend.sh"
 
+# --- Sensors after resume: the port's system-sleep 'post' hook is refused by
+# systemd inside the suspend transaction, so restart the chain after suspend.target
+install -m 0644 "$E/systemd/system/gts9wifi-sensors-after-resume.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable gts9wifi-sensors-after-resume.service
+
 # --- firewalld: nft_fib_inet module for the stable kernel, rpfilter strict
 if ! modinfo nft_fib_inet >/dev/null 2>&1; then
     (cd "$here/modules" && sha256sum -c nft_fib_inet.ko.sha256)
