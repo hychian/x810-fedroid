@@ -69,3 +69,11 @@ physical test needs a supervised recovery path and should record kernel
 `suspend_stats`, wake IRQ, IPCC/ADSP events, UFS PHY/UIC errors, and root
 filesystem state after each short wake cycle. Passing one cycle is not
 acceptance; repeat deep and s2idle cycles and verify storage reads/writes.
+
+## Status 2026-12-01
+
+The X810 suspend hang turned out to be the dw9808 VCM driver doing CCI I/O
+during system sleep, not IPCC (see `docs/x810-research/SUSPEND-WAKE.md`). All
+on-device validation so far carried both fixes. A build without this
+candidate is the open test: if `deep` and `s2idle` cycles stay clean without
+it, this patch is not needed and can be dropped.
