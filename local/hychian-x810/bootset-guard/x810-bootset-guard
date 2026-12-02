@@ -1,0 +1,199 @@
+#!/usr/bin/python3
+"""Keep the SM-X810 Fedora boot set on an approved kernel.
+
+Tab Companion saves the running boot partitions to /var/lib/x810-boot-sets/fedora
+only when it switches Fedora -> Android, and the Android-side selector writes
+that saved set back when returning.  If boot/vendor_boot were reflashed in
+between (e.g. a new kernel flashed by hand), the saved set is stale and a trip
+through Android silently brings the old kernel back.
+
+Raw partition hashes cannot identify a kernel here: gts9wifi-mem-reclaim edits
+the DTB in both partitions on every boot.  So this compares what matters:
+  * boot:        sha256 of the decompressed kernel Image (first gzip member)
+  * vendor_boot: sha256 of the ramdisk and of the cmdline, plus required DTB
+                 property names (e.g. qcom,sleep-follows-active)
+
+Commands (root):
+  check     at boot: if the running set is approved, refresh the saved Fedora
+            set when it differs; otherwise leave it alone and raise an alert
+  approve   record the running boot/vendor_boot as approved
+  status    print the fingerprint of the running and saved sets
+"""
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import struct
+import sys
+import zlib
+
+PARTS = {'boot': 100663296, 'init_boot': 8388608,
+         'vendor_boot': 100663296, 'dtbo': 16777216}
+DEV = pathlib.Path('/dev/disk/by-partlabel')
+SETS = pathlib.Path('/var/lib/x810-boot-sets')
+CONF = pathlib.Path('/etc/x810-bootset-guard/approved.json')
+STATE = pathlib.Path('/var/lib/x810-bootset-guard')
+ALERT = STATE / 'alert.txt'
+REQUIRED_DTB_PROPS = [b'qcom,sleep-follows-active', b'mode-switch']
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def read_part(part):
+    with open(DEV / part, 'rb') as f:
+        data = f.read(PARTS[part])
+    if len(data) != PARTS[part]:
+        raise RuntimeError(f'{part}: short read')
+    return data
+
+
+def kernel_sha(boot):
+    if boot[:8] != b'ANDROID!':
+        raise RuntimeError('boot: bad magic')
+    ksize = struct.unpack_from('<I', boot, 8)[0]
+    payload = boot[4096:4096 + ksize]
+    d = zlib.decompressobj(wbits=31)
+    image = d.decompress(payload)
+    return hashlib.sha256(image).hexdigest()
+
+
+def vendor_fp(vb):
+    if vb[:8] != b'VNDRBOOT':
+        raise RuntimeError('vendor_boot: bad magic')
+    ver, page, _k, _r, rsize = struct.unpack_from('<5I', vb, 8)
+    cmdline = vb[28:28 + 2048].split(b'\0')[0]
+    off = 28 + 2048 + 4 + 16
+    hsize, dtbsize = struct.unpack_from('<II', vb, off)
+
+    def align(n):
+        return (n + page - 1) // page * page
+
+    p = align(hsize)
+    ramdisk = vb[p:p + rsize]
+    p += align(rsize)
+    dtb = vb[p:p + dtbsize]
+    return {
+        'ramdisk': hashlib.sha256(ramdisk).hexdigest(),
+        'cmdline': hashlib.sha256(cmdline).hexdigest(),
+        'dtb_props': [x.decode() for x in REQUIRED_DTB_PROPS if x in dtb],
+    }
+
+
+def fingerprint(boot, vb):
+    fp = {'kernel': kernel_sha(boot)}
+    fp.update(vendor_fp(vb))
+    return fp
+
+
+def live():
+    return fingerprint(read_part('boot'), read_part('vendor_boot'))
+
+
+def saved():
+    d = SETS / 'fedora'
+    try:
+        return fingerprint((d / 'boot.img').read_bytes(),
+                           (d / 'vendor_boot.img').read_bytes())
+    except (OSError, RuntimeError, zlib.error) as e:
+        return {'error': str(e)}
+
+
+def approved_list():
+    try:
+        return json.loads(CONF.read_text())
+    except OSError:
+        return []
+
+
+def is_approved(fp):
+    want = {x.decode() for x in REQUIRED_DTB_PROPS}
+    if set(fp.get('dtb_props', [])) != want:
+        return False
+    return any(a['kernel'] == fp['kernel'] and a['ramdisk'] == fp['ramdisk']
+               and a['cmdline'] == fp['cmdline'] for a in approved_list())
+
+
+def same_as_saved():
+    d = SETS / 'fedora'
+    for part, size in PARTS.items():
+        try:
+            if (d / f'{part}.img').read_bytes() != read_part(part):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def refresh_saved():
+    """Atomically replace the saved Fedora set with the live partitions."""
+    stage = SETS / '.fedora-snapshot-pending'
+    dest = SETS / 'fedora'
+    prev = SETS / '.fedora-snapshot-previous'
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(mode=0o700, parents=True)
+    for part in PARTS:
+        with open(stage / f'{part}.img', 'wb') as f:
+            f.write(read_part(part))
+            f.flush()
+            os.fsync(f.fileno())
+    name = dest / 'name.txt'
+    (stage / 'name.txt').write_text(name.read_text() if name.exists()
+                                    else 'Fedora Linux\n')
+    shutil.rmtree(prev, ignore_errors=True)
+    if dest.exists():
+        os.replace(dest, prev)
+    os.replace(stage, dest)
+    shutil.rmtree(prev, ignore_errors=True)
+    os.sync()
+
+
+def check():
+    STATE.mkdir(parents=True, exist_ok=True)
+    fp = live()
+    if not is_approved(fp):
+        ALERT.write_text(
+            'El kernel o el vendor_boot que estan arrancados NO son la version '
+            'estable aprobada (probablemente se restauro una copia vieja al '
+            'volver de Android).\n'
+            'Restaurar: flashea boot-/vendor_boot-ESTABLE-*.img de la microSD '
+            '(ver REINSTALAR-LEEME-PRIMERO.txt) y reinicia.\n'
+            f'kernel={fp["kernel"][:12]} ramdisk={fp["ramdisk"][:12]} '
+            f'dtb_props={fp["dtb_props"]}\n')
+        log('NOT APPROVED: saved Fedora set left untouched; alert raised')
+        return 1
+    ALERT.unlink(missing_ok=True)
+    if same_as_saved():
+        log('approved; saved Fedora boot set already up to date')
+    else:
+        refresh_saved()
+        log('approved; saved Fedora boot set refreshed from the live partitions')
+    return 0
+
+
+def approve():
+    fp = live()
+    lst = [a for a in approved_list() if a['kernel'] != fp['kernel']]
+    lst.append({k: fp[k] for k in ('kernel', 'ramdisk', 'cmdline')})
+    CONF.parent.mkdir(parents=True, exist_ok=True)
+    CONF.write_text(json.dumps(lst, indent=1) + '\n')
+    log(f'approved kernel {fp["kernel"][:12]} ramdisk {fp["ramdisk"][:12]}')
+    return 0
+
+
+def status():
+    fp = live()
+    print(json.dumps({'live': fp, 'live_approved': is_approved(fp),
+                      'saved_fedora_set': saved(),
+                      'saved_equals_live': same_as_saved()}, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    if os.geteuid() != 0:
+        sys.exit('run as root (pkexec)')
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    sys.exit({'check': check, 'approve': approve,
+              'status': status}.get(cmd, lambda: sys.exit(__doc__))())

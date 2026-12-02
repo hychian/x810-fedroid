@@ -1,0 +1,5 @@
+#!/bin/sh
+# Login notifier: shows the boot-set guard's alert, if any.
+A=/var/lib/x810-bootset-guard/alert.txt
+[ -s "$A" ] || exit 0
+notify-send -u critical -i dialog-warning "Kernel de la tablet NO es el estable" "$(cat "$A")"

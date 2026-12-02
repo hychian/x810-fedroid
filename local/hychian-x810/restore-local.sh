@@ -67,6 +67,19 @@ if [ -n "${PKEXEC_UID:-}" ]; then
     chown "$PKEXEC_UID" "$user_home/.local/share/applications" 2>/dev/null || true
 fi
 
+# --- Boot-set guard: keeps Tab Companion's saved Fedora set on the approved
+# kernel and warns at login if an old one came back (e.g. via Android).
+# "approve" records the RUNNING boot/vendor_boot, so flash the stable images
+# and reboot into them before running this script.
+G="$here/bootset-guard"
+install -m 0755 "$G/x810-bootset-guard" /usr/local/libexec/x810-bootset-guard
+install -m 0755 "$G/x810-bootset-guard-notify" /usr/local/bin/x810-bootset-guard-notify
+install -m 0644 "$G/x810-bootset-guard.service" /etc/systemd/system/x810-bootset-guard.service
+install -D -m 0644 "$G/x810-bootset-guard-notify.desktop" /etc/xdg/autostart/x810-bootset-guard-notify.desktop
+/usr/local/libexec/x810-bootset-guard approve
+systemctl daemon-reload
+systemctl enable --now x810-bootset-guard.service || true
+
 # --- Stock sensor configs (only with a non-stock /vendor)
 if [ $# -ge 1 ]; then
     src=$1

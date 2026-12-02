@@ -122,5 +122,9 @@ stock EZI2.)
 - Doble toque: suspender, esperar 60 s y hacer doble toque → despierta.
   Interruptor: icono "Controles de la tablet" (o
   `/usr/libexec/gts9wifi-device-control set double-tap-to-wake 0|1`).
+- Vigilante de boot: `pkexec /usr/local/libexec/x810-bootset-guard status` →
+  `"live_approved": true` y `"saved_equals_live": true`. Cada arranque actualiza
+  la copia que Tab Companion usa al volver de Android; si arranca un kernel no
+  aprobado, avisa al iniciar sesión y no toca la copia.
 - Consumo: `dev-tools/noche.sh antes` al acostarte (sin cargador) y
   `noche.sh despues` por la mañana.

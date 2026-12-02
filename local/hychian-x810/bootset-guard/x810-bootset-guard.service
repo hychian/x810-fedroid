@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep the X810 Fedora boot set on an approved kernel
+# Runs after mem-reclaim so the saved set already carries the reclaimed DTBs.
+After=gts9wifi-mem-reclaim.service local-fs.target
+ConditionPathExists=/etc/x810-bootset-guard/approved.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/x810-bootset-guard check
+# exit 1 = not approved: an alert was raised, that is not a unit failure
+SuccessExitStatus=1
+
+[Install]
+WantedBy=multi-user.target

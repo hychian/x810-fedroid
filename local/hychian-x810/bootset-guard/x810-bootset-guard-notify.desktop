@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Aviso del kernel de la tablet
+Exec=/usr/local/bin/x810-bootset-guard-notify
+NoDisplay=true
+X-GNOME-Autostart-Delay=20
