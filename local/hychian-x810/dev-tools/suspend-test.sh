@@ -81,6 +81,8 @@ for i in $(seq 1 "$CYCLES"); do
 done
 for e in ${UNBIND:-}; do echo "${e#*:}" > "${e%%:*}/bind" && echo "revinculado ${e#*:}"; done
 echo none > /sys/power/pm_test
+echo 0 > /sys/power/pm_print_times
+echo 0 > /sys/power/pm_debug_messages
 echo "$OLD_MS" > /sys/power/mem_sleep
 echo "$OLD_CS" > /sys/module/printk/parameters/console_suspend
 echo "$OLD_ASYNC" > /sys/power/pm_async
