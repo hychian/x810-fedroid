@@ -55,8 +55,10 @@ if [ -e /usr/lib/systemd/system/waydroid-container.service ]; then
     firewall-cmd --reload >/dev/null 2>&1 || true
 fi
 
-# --- Double tap to wake on (persisted by the port helper, re-applied at boot)
+# --- Double tap to wake and fast charge on (persisted by the port helper, re-applied at boot)
 /usr/libexec/gts9wifi-device-control set double-tap-to-wake 1 || true
+# --- PPS fast charging on (SM5440 direct charge; persisted the same way)
+/usr/libexec/gts9wifi-device-control set fast-charge 1 || true
 
 # --- Launcher "Controles de la tablet" for the desktop user
 if [ -n "${PKEXEC_UID:-}" ]; then
