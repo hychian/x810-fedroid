@@ -7,6 +7,7 @@
 # Usage: make-vendor-boot.sh <current-vendor_boot.img> <new.dtb> <out.img>
 # Rebuilding with the original DTB reproduces the input byte-for-byte except
 # for the AVB footer salt (Algorithm NONE, not enforced when unlocked).
+# EXTRA_CMDLINE="..." appends kernel parameters to the vendor cmdline.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$here/../../.." && pwd)
@@ -16,7 +17,7 @@ python3 -I "$R/tools/mkbootimg.py" \
     --ramdisk_type platform --ramdisk_name '' \
     --vendor_ramdisk_fragment "$tmp/vb/ramdisk" \
     --dtb "$2" \
-    --vendor_cmdline "$(cat "$tmp/vb/cmdline")" \
+    --vendor_cmdline "$(cat "$tmp/vb/cmdline")${EXTRA_CMDLINE:+ $EXTRA_CMDLINE}" \
     --header_version 4 --vendor_boot "$3" \
     --base 0x80000000 --kernel_offset 0x8000 --ramdisk_offset 0x02000000 \
     --tags_offset 0x01e00000 --pagesize 4096 --dtb_offset 0x1f00000 \

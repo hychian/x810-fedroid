@@ -22,22 +22,38 @@ necesita: este repo (GitHub) o la microSD (`x810-fod-test/`).
 Sigue `INSTALL.md` (`python3 tools/x810-install` desde un PC, o la ruta TWRP).
 Usa el mismo usuario `hychian` para que el tar de `home` encaje.
 
-## 2. Volver a las imágenes de arranque de esta rama
+## 2. Flashear las imágenes estables (kernel con los arreglos)
 
-El instalador deja las imágenes de la release. Para tener los arreglos de hoy:
+El instalador deja las imágenes de la release. La versión estable actual es
+**ESTABLE-20261201b** (rama `stable/2026-12-01` = upstream + PR #2, #3, #4 y #5
++ el parche IPCC experimental):
 
 ```sh
 cd /run/media/$USER/*/x810-fod-test
-pkexec <repo>/local/hychian-x810/dev-tools/flash-part.sh boot        boot-nopps-prueba.img      ~/boot-release.img
-pkexec <repo>/local/hychian-x810/dev-tools/flash-part.sh vendor_boot vendor_boot-usb3-prueba.img ~/vendor_boot-release.img
+R=<repo>/local/hychian-x810/dev-tools
+pkexec $R/flash-part.sh boot        boot-ESTABLE-20261201b.img        ~/boot-release.img
+pkexec $R/flash-part.sh vendor_boot vendor_boot-ESTABLE-20261201b.img ~/vendor_boot-release.img
 ```
 
-Ojo: `vendor_boot-usb3-prueba.img` se construyó sobre el ramdisk y la cmdline
-de la release del 2026-11-30. Si la release nueva cambia el initramfs, genera
-uno nuevo con `dev-tools/make-vendor-boot.sh <vendor_boot de la release> <dtb con mode-switch> out.img`.
-El kernel de `boot` debe coincidir con los módulos instalados (7.2.0-gts9wifi).
+Alternativa sin Fedora: OrangeFox → Install Image → la misma imagen → Boot o
+Vendor Boot.
 
-Si una release posterior ya incluye `fix/usb-c-usb3-pps`, sáltate este paso.
+- SHA-256 al flashearlas: boot `66378b50…`, vendor_boot `dfd47175…`. En el
+  primer arranque `gts9wifi-mem-reclaim` recorta el DTB de las dos particiones
+  (devuelve ~710 MiB de RAM), así que **después de arrancar los hashes cambian.
+  Es normal**: hay que reiniciar una vez más para recuperar esa RAM.
+- `vendor_boot-ESTABLE-20261201b.img` lleva el ramdisk y la cmdline de la release
+  del 2026-11-30. Si una release nueva cambia el initramfs, genera otro con
+  `dev-tools/make-vendor-boot.sh <vendor_boot de la release> <dtb> out.img`.
+  El DTB está en `~/src/fod-test/dtw/gts9wifi-dtw.dtb`, o se compila desde la
+  rama estable.
+- El kernel tiene que coincidir con los módulos instalados (`7.2.0-gts9wifi`,
+  misma configuración que el RPM `linux-x810` salvo `NFT_FIB_INET=m`).
+- Recompilarla desde cero: rama `stable/2026-12-01`, tarball de linux-7.2 con el
+  hash del workflow, `X810_SUSPEND_EXPERIMENTAL=1 bash kernel/prepare.sh <árbol>`
+  y la receta de `README.md`.
+- Si una release oficial ya incluye esos PR, sáltate este paso y comprueba
+  solo el paso 6.
 
 ## 3. Paquetes que instalé encima del port
 
@@ -68,7 +84,9 @@ sudo cp -a /tmp/etc-old/etc/NetworkManager/system-connections/* /etc/NetworkMana
 sudo nmcli connection reload
 ```
 
-Luego la configuración local de este repo:
+Luego la configuración local de este repo. Deja suspensión (`deep`, funda y
+GNOME), firewalld en `strict` con `nft_fib_inet`, perfil Performance sin
+boost, Waydroid, doble toque activado y el icono "Controles de la tablet":
 
 ```sh
 pkexec sh local/hychian-x810/restore-local.sh \
@@ -95,6 +113,14 @@ stock EZI2.)
 ## 6. Comprobar
 
 - `systemctl --failed` vacío; `journalctl -b -g BOOST` sin errores.
+- RAM tras el segundo arranque: `free -m` da unos 11 270 MB en total.
+- firewalld: `systemctl is-active firewalld` → active, y `lsmod | grep nft_fib_inet`.
 - Sensores: `monitor-sensor --accel` da orientación; rotación de GNOME desbloqueada.
 - USB 3: `dmesg | grep SuperSpeed` al conectar el SanDisk.
-- Botón de encendido corto: bloquea y apaga pantalla.
+- Suspensión: un toque corto del botón suspende (`deep`) y otro despierta;
+  `pkexec dev-tools/suspend-test.sh deep 30 5` → 5 × `resultado=ok`.
+- Doble toque: suspender, esperar 60 s y hacer doble toque → despierta.
+  Interruptor: icono "Controles de la tablet" (o
+  `/usr/libexec/gts9wifi-device-control set double-tap-to-wake 0|1`).
+- Consumo: `dev-tools/noche.sh antes` al acostarte (sin cargador) y
+  `noche.sh despues` por la mañana.

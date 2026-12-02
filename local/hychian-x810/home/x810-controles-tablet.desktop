@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Controles de la tablet
+GenericName=Ajustes del dispositivo
+Comment=Doble toque para despertar y carga rápida (Galaxy Tab S9+)
+Exec=gnome-extensions prefs gnome-gts9wifi@tabs9linux
+Icon=input-tablet
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=doble toque;double tap;carga rápida;fast charge;pantalla táctil;tablet;
+StartupNotify=true
