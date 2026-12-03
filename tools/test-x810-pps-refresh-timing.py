@@ -176,7 +176,7 @@ def test_driver_anchors_only_success_and_keeps_park_sequence() -> None:
     )
     order = [park,
              refresh,
-             renegotiate.index("sm5440_wait_vbus_settled(sm, sm->target_mv)"),
+             renegotiate.index("sm5440_wait_vbus_settled(sm, sm->target_mv, stale_mv)"),
              renegotiate.index("sm5440_pump_on(sm)")]
     assert order == sorted(order)
     renegotiate_start = driver.rindex("static int sm5440_renegotiate_pps(")
