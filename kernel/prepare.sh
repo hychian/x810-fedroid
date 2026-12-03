@@ -322,4 +322,23 @@ case "${X810_UFS_EXPERIMENTAL:-0}" in
         ;;
 esac
 
+# Experimental UFS inline-crypto-engine clock scaling (board DTS only).
+# Opt-in until measured on an SM-X810: X810_UFS_ICE_EXPERIMENTAL=1.
+# See experimental/ufs-ice/README.md.
+case "${X810_UFS_ICE_EXPERIMENTAL:-0}" in
+    0)
+        ;;
+    1)
+        for p in "$here"/experimental/ufs-ice/*.patch; do
+            [ -f "$p" ] || continue
+            echo ">>> applying opt-in X810 UFS ICE clock candidate: $(basename "$p")"
+            patch --batch --fuzz=0 --forward -p1 < "$p"
+        done
+        ;;
+    *)
+        echo "X810_UFS_ICE_EXPERIMENTAL must be 0 or 1" >&2
+        exit 2
+        ;;
+esac
+
 echo ">>> kernel tree prepared: $(make ARCH=arm64 kernelrelease 2>/dev/null || true)"
