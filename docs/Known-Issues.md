@@ -300,6 +300,28 @@ patched libssc-enabled proxy; do not describe the sensor itself as absent.
 Sensor orientation still needs visual validation whenever the GNOME integration
 is changed.
 
+Root cause found offline (2026-12-03), not yet confirmed on the tablet. GNOME
+50 only shows the Auto Rotate quick toggle when mutter's
+`PanelOrientationManaged` is true. That needs an accelerometer, a built-in
+panel and **touch mode**. With no `SW_TABLET_MODE` switch, mutter enters touch
+mode only when no pointer device is present. The pogo keyboard driver
+advertised every key code, mouse buttons included. udev therefore tagged the
+I2C keyboard `ID_INPUT_MOUSE`/`ID_INPUT_POINTINGSTICK`, so attaching any cover
+keyboard looked like plugging in a mouse. The driver now leaves the `BTN_*`
+ranges out (`tools/test-x810-pogo-input-class.py`).
+
+This is expected GNOME behaviour and is not changed: the Book Cover touchpad,
+or a Bluetooth mouse or touchpad, still disables auto-rotation while it is
+connected. To check on the tablet:
+
+```sh
+gdbus call --session --dest org.gnome.Mutter.DisplayConfig \
+  --object-path /org/gnome/Mutter/DisplayConfig \
+  --method org.freedesktop.DBus.Properties.Get \
+  org.gnome.Mutter.DisplayConfig PanelOrientationManaged
+for d in /dev/input/event*; do udevadm info -q property "$d" | grep -E '^(NAME|ID_INPUT_(MOUSE|TOUCHPAD|POINTINGSTICK))='; done
+```
+
 ### 6 — USB debug link flaky
 
 The RNDIS gadget was converted to ECM.

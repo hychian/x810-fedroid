@@ -1027,8 +1027,20 @@ static int samsung_pogo_register_input(struct samsung_pogo *pogo,
 	input->id.product = 0xa035;
 	input->event = samsung_pogo_input_event;
 	input_set_drvdata(input, pogo);
-	for (code = 1; code <= KEY_MAX; code++)
+	/*
+	 * The firmware sends Linux key codes, but never the BTN_* ranges: the
+	 * Book Cover touchpad has its own input device.  Advertising mouse
+	 * buttons with no axes makes udev tag this I2C keyboard
+	 * ID_INPUT_MOUSE/POINTINGSTICK; mutter then counts a pointer, leaves
+	 * touch mode and hides GNOME auto-rotation.
+	 */
+	for (code = 1; code <= KEY_MAX; code++) {
+		if ((code >= BTN_MISC && code < KEY_OK) ||
+		    (code >= BTN_DPAD_UP && code <= BTN_DPAD_RIGHT) ||
+		    (code >= BTN_TRIGGER_HAPPY && code <= BTN_TRIGGER_HAPPY40))
+			continue;
 		input_set_capability(input, EV_KEY, code);
+	}
 	input_set_capability(input, EV_LED, LED_CAPSL);
 	input_set_capability(input, EV_SW, SW_LID);
 
