@@ -181,6 +181,8 @@ if command -v systemctl >/dev/null 2>&1; then
     # Keep the optional user-configurable CPU thermal cap active on existing
     # installs as well as freshly installed images. It never edits kernel trips.
     systemctl enable x810-thermal-limit.service >/dev/null 2>&1 || :
+    # Diagnostics for issue #28: report a suspend that ended in a restart.
+    systemctl enable x810-suspend-marker-check.service >/dev/null 2>&1 || :
     if systemctl is-active --quiet x810-thermal-limit.service; then
         systemctl try-restart x810-thermal-limit.service >/dev/null 2>&1 || :
     else

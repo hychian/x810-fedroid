@@ -1,0 +1,11 @@
+[Unit]
+Description=Report a previous X810 suspend that ended in a restart
+After=local-fs.target
+ConditionPathExists=/var/lib/x810-fedora/suspend-in-progress
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/x810-suspend-marker-check
+
+[Install]
+WantedBy=multi-user.target

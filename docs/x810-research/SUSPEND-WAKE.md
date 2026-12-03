@@ -131,3 +131,26 @@ wake IRQ, IPCC pending signal handling, successful UFS reads/writes, and a
 writable root. Repeat both deep and s2idle cycles. If the tablet again becomes
 unreachable with no exit trace, recover only with the owner's supervision and
 inspect the previous-boot logs before changing another subsystem.
+
+## Failed-resume marker (installed by default)
+
+Sleep stays masked, so this only matters during deliberate suspend tests. The
+`x810-suspend-marker` system-sleep hook (adapted from the SM-X910 Ubuntu port's
+storage-health hook) writes `/var/lib/x810-fedora/suspend-in-progress` with the
+RTC time and battery level before each sleep. On a clean resume it removes the
+marker; if the root came back read-only or ext4 counts errors, it keeps the
+marker, writes `/run/x810-storage-failed` and logs at `daemon.err`.
+
+If the tablet never resumes and is force-rebooted, the marker survives.
+`x810-suspend-marker-check.service` then logs once at boot (tag
+`x810-suspend-marker`) how long before this boot the sleep began and at what
+battery level, and keeps a copy in `/var/lib/x810-fedora/last-failed-suspend`:
+
+```sh
+journalctl -b -t x810-suspend-marker
+cat /var/lib/x810-fedora/last-failed-suspend
+```
+
+A battery below 20% or a gap over two days is flagged, because the tablet may
+simply have run flat. The hook never changes sleep state.
+`tools/test-x810-suspend-marker.py` exercises both scripts offline.

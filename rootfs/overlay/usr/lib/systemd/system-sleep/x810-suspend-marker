@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Leave evidence of a suspend that never ended (issue #28).
+#
+# A failed X810 deep-suspend journal ends at "PM: suspend entry (deep)": the
+# lines that would describe the failure are never written. Adapted from the
+# SM-X910 port (agcarbajo/ubuntu-galaxy-tab-s9-ultra, ubuntu-gts9u-storage-
+# health): write a marker before suspending, remove it after a resume that
+# found the root filesystem healthy. x810-suspend-marker-check.service reports
+# a marker that survives into the next boot. Diagnostics only; this changes no
+# sleep state and repairs nothing.
+#
+# The post half must work even if storage did not come back, so it reads only
+# procfs/sysfs and writes only to /run.
+set -u
+
+MARKER=${X810_SUSPEND_MARKER:-/var/lib/x810-fedora/suspend-in-progress}
+FLAG=${X810_STORAGE_FLAG:-/run/x810-storage-failed}
+MOUNTS=${X810_SUSPEND_MOUNTS:-/proc/mounts}
+EXT4=${X810_SUSPEND_EXT4:-/sys/fs/ext4}
+COUNTER=${X810_SUSPEND_COUNTER:-/sys/class/rtc/rtc0/since_epoch}
+BATTERY=${X810_SUSPEND_BATTERY:-/sys/class/power_supply/sm5714-battery/capacity}
+
+case "${1:-}" in
+	pre)
+		# "<PMIC RTC seconds> <battery percent> <sleep kind>": the RTC keeps
+		# counting while the tablet is off, and the charge tells a failed
+		# resume apart from a flat battery.
+		counter=0
+		capacity=0
+		[ -r "$COUNTER" ] && read -r counter < "$COUNTER"
+		[ -r "$BATTERY" ] && read -r capacity < "$BATTERY"
+		mkdir -p "${MARKER%/*}" 2>/dev/null
+		printf '%s %s %s\n' "$counter" "$capacity" "${2:-suspend}" \
+			> "$MARKER" 2>/dev/null || true
+		exit 0
+		;;
+	post) ;;
+	*) exit 0 ;;
+esac
+
+root_options=''
+while read -r _device mount _type options _rest; do
+	[ "$mount" = / ] && root_options=$options
+done < "$MOUNTS"
+
+broken=''
+case ",$root_options," in
+	*,ro,*) broken='the root filesystem is mounted read-only' ;;
+esac
+if [ -z "$broken" ]; then
+	for errors in "$EXT4"/*/errors_count; do
+		[ -r "$errors" ] || continue
+		read -r count < "$errors" || continue
+		case "$count" in ''|0) continue ;; esac
+		device=${errors%/errors_count}
+		broken="ext4 recorded $count errors on ${device##*/}"
+		break
+	done
+fi
+
+if [ -z "$broken" ]; then
+	rm -f -- "$MARKER" "$FLAG" 2>/dev/null
+	exit 0
+fi
+printf '%s\n' "$broken" > "$FLAG" 2>/dev/null || true
+logger -p daemon.err -t x810-suspend-marker \
+	"storage did not come back from sleep: $broken" 2>/dev/null || true
+exit 0

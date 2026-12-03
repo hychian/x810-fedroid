@@ -271,6 +271,7 @@ jobs:
           python3 tools/test-x810-powerkey-wakeup.py
           python3 tools/test-x810-npu-memory-policy.py
           python3 tools/test-x810-suspend-candidate.py
+          python3 tools/test-x810-suspend-marker.py
           python3 tools/test-x810-fingerprint-kernel-contract.py
           python3 tools/test-x810-camera-diagnostic.py
           python3 tools/test-x810-libcamera-source-lock.py

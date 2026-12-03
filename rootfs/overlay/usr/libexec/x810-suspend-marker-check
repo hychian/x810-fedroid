@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Report, once, a suspend marker that survived into this boot: the previous
+# suspend ended in a restart instead of a healthy resume. Writes only to the
+# journal and to a small record beside the marker; never changes sleep state.
+set -u
+
+MARKER=${X810_SUSPEND_MARKER:-/var/lib/x810-fedora/suspend-in-progress}
+RECORD=${X810_SUSPEND_RECORD:-/var/lib/x810-fedora/last-failed-suspend}
+COUNTER=${X810_SUSPEND_COUNTER:-/sys/class/rtc/rtc0/since_epoch}
+
+[ -f "$MARKER" ] || exit 0
+read -r began capacity kind < "$MARKER" 2>/dev/null || began=''
+now=0
+[ -r "$COUNTER" ] && read -r now < "$COUNTER"
+
+case "$began$now" in
+	*[!0-9]*|'')
+		msg="unreadable suspend marker; ignored" ;;
+	*)
+		if [ "$began" -gt 0 ] && [ "$now" -ge "$began" ]; then
+			elapsed=$((now - began))
+			msg="previous ${kind:-suspend} did not resume cleanly: it began ${elapsed}s before this boot at ${capacity:-?}% battery"
+			if [ "${capacity:-0}" -lt 20 ] 2>/dev/null || [ "$elapsed" -gt 172800 ]; then
+				msg="$msg (low battery or over two days asleep: may simply have run flat)"
+			fi
+		else
+			msg="suspend marker found but the RTC restarted; cannot date it"
+		fi ;;
+esac
+
+logger -p daemon.warning -t x810-suspend-marker "$msg" 2>/dev/null || echo "$msg" >&2
+printf '%s\n' "$msg" > "$RECORD" 2>/dev/null || true
+rm -f -- "$MARKER"
+exit 0
