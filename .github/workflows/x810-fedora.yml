@@ -274,6 +274,7 @@ jobs:
           python3 tools/test-x810-suspend-marker.py
           python3 tools/test-x810-ufs-ice-candidate.py
           python3 tools/test-x810-pogo-input-class.py
+          python3 tools/test-x810-spen-dock.py
           python3 tools/test-x810-fingerprint-kernel-contract.py
           python3 tools/test-x810-camera-diagnostic.py
           python3 tools/test-x810-libcamera-source-lock.py

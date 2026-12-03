@@ -90,6 +90,16 @@ directions along each tablet axis. Values should move from near zero and change
 sign; if they change but their directions do not match the displayed axes, the
 tilt-vector rotation still needs correction.
 
+Pen garage (dock) detection uses `pdct-gpios` (gpio137, high = S Pen
+attached). It is offered the way the SM-X910 W90xx driver offers it: the
+input device reports `SW_PEN_INSERTED`, and the I2C device has a pollable
+`pen_docked` attribute (`/sys/bus/i2c/devices/*-0056/pen_docked`). Tab
+Companion uses that attribute to find the pen. Without it the S Pen page showed
+the pen as unavailable on the X810. The X910's garage-protocol extras (dock
+orientation, charging state, BLE reset) are not implemented for the WEZ01 and
+remain absent. Polarity is from the DT comment and has not been confirmed on a
+live X810 yet: run `cat` on that attribute with the pen attached and detached.
+
 Palm rejection is kernel-level. The digitizer and the touchscreen are fully
 independent input devices; the touchscreen controller already classifies palm
 contacts, but the driver reported every accepted touch type

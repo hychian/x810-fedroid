@@ -87,6 +87,8 @@ struct wacom_wez01 {
 	struct i2c_client *client;
 	struct input_dev *input;
 	struct gpio_desc *fwe;
+	struct gpio_desc *pdct;
+	bool docked;
 	u16 max_x;
 	u16 max_y;
 	u16 max_pressure;
@@ -239,6 +241,56 @@ static irqreturn_t wacom_wez01_irq_handler(int irq, void *dev_id)
 	return IRQ_HANDLED;
 }
 
+/*
+ * PDCT is the pen-in-garage detect line (high = S Pen attached to its
+ * charging garage).  Expose it the way the SM-X910 W90xx driver does --
+ * SW_PEN_INSERTED plus a pollable pen_docked attribute -- so desktop tools
+ * written for that interface (Tab Companion) find the pen on the X810 too.
+ */
+static irqreturn_t wacom_wez01_pdct_irq(int irq, void *dev_id)
+{
+	struct wacom_wez01 *w = dev_id;
+	bool docked = gpiod_get_value_cansleep(w->pdct) > 0;
+
+	if (docked == READ_ONCE(w->docked))
+		return IRQ_HANDLED;
+
+	WRITE_ONCE(w->docked, docked);
+	input_report_switch(w->input, SW_PEN_INSERTED, docked);
+	input_sync(w->input);
+	sysfs_notify(&w->client->dev.kobj, NULL, "pen_docked");
+
+	return IRQ_HANDLED;
+}
+
+static ssize_t pen_docked_show(struct device *dev,
+			       struct device_attribute *attr, char *buf)
+{
+	struct wacom_wez01 *w = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", READ_ONCE(w->docked));
+}
+static DEVICE_ATTR_RO(pen_docked);
+
+static struct attribute *wacom_wez01_attrs[] = {
+	&dev_attr_pen_docked.attr,
+	NULL
+};
+
+static umode_t wacom_wez01_attr_visible(struct kobject *kobj,
+					struct attribute *attr, int n)
+{
+	struct wacom_wez01 *w = dev_get_drvdata(kobj_to_dev(kobj));
+
+	return w && w->pdct ? attr->mode : 0;
+}
+
+static const struct attribute_group wacom_wez01_group = {
+	.attrs = wacom_wez01_attrs,
+	.is_visible = wacom_wez01_attr_visible,
+};
+__ATTRIBUTE_GROUPS(wacom_wez01);
+
 static void wacom_wez01_stop_timer(void *data)
 {
 	struct wacom_wez01 *w = data;
@@ -280,6 +332,14 @@ static int wacom_wez01_probe(struct i2c_client *client)
 	if (IS_ERR(w->fwe))
 		return dev_err_probe(dev, PTR_ERR(w->fwe),
 				     "failed to get flash-mode gpio\n");
+
+	/* Optional: older device trees did not describe the garage detect. */
+	w->pdct = devm_gpiod_get_optional(dev, "pdct", GPIOD_IN);
+	if (IS_ERR(w->pdct))
+		return dev_err_probe(dev, PTR_ERR(w->pdct),
+				     "failed to get pdct gpio\n");
+	if (w->pdct)
+		w->docked = gpiod_get_value_cansleep(w->pdct) > 0;
 
 	msleep(200);
 
@@ -324,6 +384,8 @@ static int wacom_wez01_probe(struct i2c_client *client)
 	input_abs_set_res(input, ABS_Y, WEZ01_RES_UNITS_PER_MM);
 
 	__set_bit(INPUT_PROP_DIRECT, input->propbit);
+	if (w->pdct)
+		input_set_capability(input, EV_SW, SW_PEN_INSERTED);
 
 	ret = devm_request_threaded_irq(dev, client->irq, NULL,
 					wacom_wez01_irq_handler, IRQF_ONESHOT,
@@ -334,6 +396,26 @@ static int wacom_wez01_probe(struct i2c_client *client)
 	ret = input_register_device(input);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to register input\n");
+
+	if (w->pdct) {
+		input_report_switch(input, SW_PEN_INSERTED, w->docked);
+		input_sync(input);
+
+		ret = gpiod_to_irq(w->pdct);
+		if (ret < 0)
+			return dev_err_probe(dev, ret, "pdct gpio has no irq\n");
+		ret = devm_request_threaded_irq(dev, ret, NULL,
+						wacom_wez01_pdct_irq,
+						IRQF_ONESHOT |
+						IRQF_TRIGGER_RISING |
+						IRQF_TRIGGER_FALLING,
+						"wacom-wez01-pdct", w);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to request pdct irq\n");
+		/* Catch an insertion between the first read and the irq. */
+		wacom_wez01_pdct_irq(0, w);
+	}
 
 	wacom_wez01_send(w, WEZ01_COM_SAMPLERATE_START);
 
@@ -382,6 +464,7 @@ static struct i2c_driver wacom_wez01_driver = {
 	.driver = {
 		.name = "wacom-wez01",
 		.of_match_table = wacom_wez01_of_match,
+		.dev_groups = wacom_wez01_groups,
 		.pm = pm_sleep_ptr(&wacom_wez01_pm_ops),
 		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
 	},
