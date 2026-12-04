@@ -149,6 +149,22 @@ X810-specific support, not a general Fedora upgrade or whole-rootfs migration.
 See [`docs/TAB-COMPANION-PORT-RELEASE.md`](docs/TAB-COMPANION-PORT-RELEASE.md)
 for release contents and update matching.
 
+### Stable and testing builds
+
+Every push to `main` publishes a **testing** build (a GitHub pre-release).
+A build becomes **stable** only after it has been checked on a tablet:
+
+1. In Tab Companion, set **Updates → Update channel** to **Testing** and
+   install the newest testing build.
+2. Go through [`docs/STABLE-CHECKLIST.md`](docs/STABLE-CHECKLIST.md).
+3. If everything passes, open **Actions → Promote stable → Run workflow** on
+   GitHub and enter the build's tag (`x810-fedora-port-build-<number>`).
+
+Tab Companion and `x810-install` follow the stable build by default. The
+releases page keeps the newest testing build and the two newest stable
+builds. To roll back, run **Promote stable** again with the previous stable
+tag.
+
 ## Documentation
 
 | Document | Contents |

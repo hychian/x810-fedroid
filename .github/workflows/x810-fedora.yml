@@ -281,6 +281,7 @@ jobs:
           python3 tools/test-x810-graphics-policy.py
           python3 tools/test-x810-fedora-composes.py
           python3 tools/test-x810-release-retention.py
+          python3 tools/test-x810-promote-stable.py
 
       - name: Verify pinned Fedora composes still exist
         run: python3 tools/x810-fedora-composes.py check --workflow .github/workflows/x810-fedora.yml

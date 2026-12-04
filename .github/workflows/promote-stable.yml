@@ -1,0 +1,46 @@
+name: Promote stable
+
+# Mark a testing build as the stable release. Run it after the build has passed
+# docs/STABLE-CHECKLIST.md on a tablet. Rolling back is the same workflow with
+# the previous stable tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Build to promote (x810-fedora-port-build-<number>)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify and promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^x810-fedora-port-build-[1-9][0-9]*$ ]] || {
+            echo "REFUSING: '$TAG' is not an x810-fedora-port-build-<number> tag." >&2; exit 1;
+          }
+          flags="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" || {
+            echo "REFUSING: release $TAG does not exist." >&2; exit 1;
+          }
+          [ "$flags" = false ] || { echo "REFUSING: $TAG is a draft." >&2; exit 1; }
+          asset_names="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')"
+          python3 tools/x810-release-retention.py check-assets "$asset_names"
+          gh release edit "$TAG" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [ "$latest" = "$TAG" ] || {
+            echo "REFUSING: GitHub reports $latest as latest after promoting $TAG." >&2; exit 1;
+          }
+          echo "### $TAG is now the stable X810 release" >> "$GITHUB_STEP_SUMMARY"
