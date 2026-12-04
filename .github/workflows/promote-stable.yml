@@ -12,6 +12,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -38,6 +39,14 @@ jobs:
           [ "$flags" = false ] || { echo "REFUSING: $TAG is a draft." >&2; exit 1; }
           asset_names="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')"
           python3 tools/x810-release-retention.py check-assets "$asset_names"
+          # Tab Companion's stable port updater requires the build's run to be
+          # a successful push run of the main workflow; refuse anything else.
+          run_id="${TAG##*-}"
+          run_ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq \
+            '.conclusion == "success" and .event == "push" and .head_branch == "main" and .path == ".github/workflows/x810-fedora.yml"')" || run_ok=false
+          [ "$run_ok" = true ] || {
+            echo "REFUSING: run $run_id of $TAG is not a successful push build of main." >&2; exit 1;
+          }
           gh release edit "$TAG" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
           [ "$latest" = "$TAG" ] || {

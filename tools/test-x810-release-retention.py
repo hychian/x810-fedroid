@@ -39,7 +39,7 @@ class RetentionTests(unittest.TestCase):
                     rel(8, "10-14")]
         doomed = self.m.releases_to_delete(releases, "x810-fedora-port-build-8")
         self.assertEqual(sorted(doomed), sorted(
-            ["x810-fedora-port-build-1"] + [f"x810-fedora-port-build-{n}" for n in (4, 5, 6, 7)]))
+            ["x810-fedora-port-build-1"] + [f"x810-fedora-port-build-{n}" for n in (4, 5)]))
 
     def test_never_deletes_current_stable_even_if_old(self):
         releases = [rel(1, "10-01", pre=False, latest=True)]
@@ -47,11 +47,11 @@ class RetentionTests(unittest.TestCase):
         doomed = self.m.releases_to_delete(releases, "x810-fedora-port-build-127")
         self.assertNotIn("x810-fedora-port-build-1", doomed)
         self.assertNotIn("x810-fedora-port-build-127", doomed)
-        self.assertEqual(len(doomed), 27)
+        self.assertEqual(len(doomed), 25)
 
     def test_no_stable_yet(self):
-        releases = [rel(1, "10-01"), rel(2, "10-02")]
-        self.assertEqual(self.m.releases_to_delete(releases, "x810-fedora-port-build-2"),
+        releases = [rel(n, f"10-0{n}") for n in (1, 2, 3, 4)]
+        self.assertEqual(self.m.releases_to_delete(releases, "x810-fedora-port-build-4"),
                          ["x810-fedora-port-build-1"])
 
     def test_non_aggregate_component_tags_are_pruned(self):
@@ -77,9 +77,9 @@ class RetentionTests(unittest.TestCase):
                              capture_output=True, text=True)
         self.assertEqual(bad.returncode, 1)
         self.assertIn("rootfs.tar.gz", bad.stderr)
-        releases = [rel(1, "10-01"), rel(2, "10-02")]
+        releases = [rel(n, f"10-0{n}") for n in (1, 2, 3, 4)]
         out = subprocess.run([sys.executable, str(TOOL), "plan-prune", "--newest",
-                              "x810-fedora-port-build-2", json.dumps(releases)],
+                              "x810-fedora-port-build-4", json.dumps(releases)],
                              capture_output=True, text=True, check=True).stdout
         self.assertEqual(out.split(), ["x810-fedora-port-build-1"])
 
@@ -94,6 +94,21 @@ class RetentionTests(unittest.TestCase):
         self.assertLess(steps.index("actions/checkout@"), steps.index("tools/x810-release-retention.py"))
         self.assertNotIn("removing every other release", job)
         self.assertIn("python3 tools/test-x810-release-retention.py", text)
+
+    def test_keeps_three_newest_testing_builds(self):
+        releases = [rel(3, "10-09", pre=False, latest=True)]
+        releases += [rel(10 + n, f"11-{n + 1:02d}") for n in range(6)]
+        doomed = self.m.releases_to_delete(releases, "x810-fedora-port-build-15")
+        self.assertEqual(sorted(doomed), [f"x810-fedora-port-build-{n}" for n in (10, 11, 12)])
+
+    def test_component_reuse_also_checks_newest_aggregate(self):
+        text = WORKFLOW.read_text()
+        newest = 'startswith(\\"x810-fedora-port-build-\\")'
+        for job, end in (("\n  plan:\n", "\n  build_kernel:\n"),
+                         ("\n  resolve_rootfs:\n", "\n  build_rootfs:\n")):
+            body = text[text.index(job):text.index(end)]
+            self.assertIn(newest, body)
+            self.assertIn('candidates="$current_latest${current_latest:+$\'\\n\'}$newest_aggregate"', body)
 
 
 if __name__ == "__main__":

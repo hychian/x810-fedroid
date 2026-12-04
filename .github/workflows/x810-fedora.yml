@@ -324,9 +324,12 @@ jobs:
               --json tagName,publishedAt --jq \
               "sort_by(.publishedAt) | reverse | map(select(.tagName | startswith(\"${kernel_base}\"))) | .[].tagName" 2>/dev/null || true)"
             current_latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
-            # Successful builds retain only one aggregate release; check its
-            # kernel component before falling back to historical component tags.
-            candidates="$current_latest"
+            newest_aggregate="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+              --json tagName,publishedAt,isDraft --jq \
+              "map(select(.isDraft | not) | select(.tagName | startswith(\"x810-fedora-port-build-\"))) | sort_by(.publishedAt) | reverse | .[0].tagName // empty" 2>/dev/null || true)"
+            # Stable (latest) is promoted by hand; the newest testing aggregate
+            # usually holds the matching components, so check both.
+            candidates="$current_latest${current_latest:+$'\n'}$newest_aggregate"
             if [ -n "$release_list" ]; then candidates="${candidates}${candidates:+$'\n'}${release_list}"; fi
             while IFS= read -r candidate; do
               [ -n "$candidate" ] || continue
@@ -781,7 +784,12 @@ jobs:
               --json tagName,publishedAt --jq \
               "sort_by(.publishedAt) | reverse | map(select(.tagName | startswith(\"${rootfs_base}\"))) | .[].tagName" 2>/dev/null || true)"
             current_latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
-            candidates="$current_latest"
+            newest_aggregate="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+              --json tagName,publishedAt,isDraft --jq \
+              "map(select(.isDraft | not) | select(.tagName | startswith(\"x810-fedora-port-build-\"))) | sort_by(.publishedAt) | reverse | .[0].tagName // empty" 2>/dev/null || true)"
+            # Stable (latest) is promoted by hand; the newest testing aggregate
+            # usually holds the matching components, so check both.
+            candidates="$current_latest${current_latest:+$'\n'}$newest_aggregate"
             if [ -n "$release_list" ]; then candidates="${candidates}${candidates:+$'\n'}${release_list}"; fi
             while IFS= read -r candidate; do
               [ -n "$candidate" ] || continue

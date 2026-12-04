@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which X810 releases to keep: the newest testing build and two stable builds.
+"""Which X810 releases to keep: the three newest testing builds and two stable builds.
 
   check-assets NAMES_JSON                 exit 1 if an aggregate is incomplete
                                           or still carries obsolete assets
@@ -48,13 +48,20 @@ def aggregate_problems(asset_names):
     return problems
 
 
-def releases_to_delete(releases, newest_tag, keep_stable=2):
+def _newest(releases, prerelease, count):
+    chosen = [r for r in releases
+              if r.get("isPrerelease") is prerelease and AGGREGATE_TAG.match(r["tagName"])]
+    chosen.sort(key=lambda r: r["publishedAt"], reverse=True)
+    return [r["tagName"] for r in chosen[:count]]
+
+
+def releases_to_delete(releases, newest_tag, keep_stable=2, keep_testing=3):
+    # Several testing builds survive so the one being checked on a tablet is
+    # still there to promote after a later push.
     keep = {newest_tag}
     keep.update(r["tagName"] for r in releases if r.get("isLatest"))
-    stable = [r for r in releases
-              if r.get("isPrerelease") is False and AGGREGATE_TAG.match(r["tagName"])]
-    stable.sort(key=lambda r: r["publishedAt"], reverse=True)
-    keep.update(r["tagName"] for r in stable[:keep_stable])
+    keep.update(_newest(releases, False, keep_stable))
+    keep.update(_newest(releases, True, keep_testing))
     return [r["tagName"] for r in releases if r["tagName"] not in keep]
 
 

@@ -40,9 +40,17 @@ class PromoteStableTests(unittest.TestCase):
         edit = run.index('gh release edit "$TAG" --prerelease=false --latest')
         self.assertGreater(run.index("releases/latest", edit), edit)
 
+    def test_refuses_build_whose_run_did_not_succeed(self):
+        run = script()
+        edit = run.index('gh release edit "$TAG"')
+        check = run.index('actions/runs/$run_id')
+        self.assertLess(check, edit)
+        for needle in ('.conclusion', '"success"', '.event', '"push"', ".github/workflows/x810-fedora.yml"):
+            self.assertIn(needle, run[check:edit])
+
     def test_permissions_minimal(self):
         doc, _ = load()
-        self.assertEqual(doc["permissions"], {"contents": "write"})
+        self.assertEqual(doc["permissions"], {"actions": "read", "contents": "write"})
 
     def test_checklist_mentions_core_items(self):
         text = CHECKLIST.read_text().lower()

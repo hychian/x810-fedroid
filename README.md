@@ -161,8 +161,8 @@ A build becomes **stable** only after it has been checked on a tablet:
    GitHub and enter the build's tag (`x810-fedora-port-build-<number>`).
 
 Tab Companion and `x810-install` follow the stable build by default. The
-releases page keeps the newest testing build and the two newest stable
-builds. To roll back, run **Promote stable** again with the previous stable
+releases page keeps the three newest testing builds and the two newest
+stable builds. To roll back, run **Promote stable** again with the previous stable
 tag.
 
 ## Documentation
