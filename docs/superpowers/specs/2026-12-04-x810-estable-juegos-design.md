@@ -1,6 +1,6 @@
 # X810 estable para uso diario, con Steam (FEX) y Moonlight — diseño
 
-Fecha: 2026-12-04 · Estado: borrador para aprobar
+Fecha: 2026-12-04 · Estado: aprobado por el dueño (2026-12-04)
 
 ## Intención
 
@@ -162,12 +162,22 @@ Candidatos, a ordenar según lo que el dueño use:
 Cada arreglo entra por "prueba", se valida en la tablet y solo entonces se
 promueve a estable.
 
+### Fase 5 — Salto a Fedora 45
+
+La estable 1.0 sale en **Fedora 44** (todo lo validado en la tablet está en 44;
+F44 tiene soporte hasta ~junio de 2027). Después se migra a **Fedora 45**
+(publicado el 2026-10-28, soporte hasta ~finales de 2027) por el canal
+"prueba": composes de F45, recompilar los paquetes propios (libssc, libfprint,
+etc.), repasar la lista de validación y promover. Si el spike de juegos muestra
+que Mesa/FEX de F44 se quedan cortos, esta fase se adelanta.
+
 ## Orden
 
 1. Fase 1 (es corta y evita que todo lo demás se bloquee).
 2. Fase 2.
 3. Spike de juegos → Fase 3.
 4. Fase 4, en el orden que diga el dueño. Puede intercalarse con 3.
+5. Fase 5, antes del fin de soporte de F44.
 
 ## Lo que queda a criterio de quien lo construya
 
