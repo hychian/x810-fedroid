@@ -279,6 +279,10 @@ jobs:
           python3 tools/test-x810-camera-diagnostic.py
           python3 tools/test-x810-libcamera-source-lock.py
           python3 tools/test-x810-graphics-policy.py
+          python3 tools/test-x810-fedora-composes.py
+
+      - name: Verify pinned Fedora composes still exist
+        run: python3 tools/x810-fedora-composes.py check --workflow .github/workflows/x810-fedora.yml
 
       - name: Compare inputs with successful component releases
         id: plan
@@ -290,7 +294,7 @@ jobs:
           PORT_VERSION_INPUT: ""
           DESKTOP: gnome
           FEDORA_BASE_COMPOSE: Fedora-44-20260422.1
-          FEDORA_UPDATES_COMPOSE: Fedora-44-updates-20261101.0
+          FEDORA_UPDATES_COMPOSE: Fedora-44-updates-20261204.0
           FIRMWARE_SHA256: "df32a81d75cc2a60bbb0bc58baee2004dd2e39fe4e646b89c616fd0d0beadded"
         run: |
           set -euo pipefail
