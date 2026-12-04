@@ -85,6 +85,18 @@ class ComposeToolTests(unittest.TestCase):
         self.assertLess(plan.index(CHECK_CMD), plan.index("id: plan"))
         self.assertIn("python3 tools/test-x810-fedora-composes.py", text)
 
+    def test_weekly_watch_workflow(self):
+        import yaml
+        self.assertTrue(WATCH.exists())
+        doc = yaml.safe_load(WATCH.read_text())
+        on = doc.get(True, doc.get("on"))
+        self.assertTrue(on["schedule"][0]["cron"])
+        self.assertIn("workflow_dispatch", on)
+        self.assertEqual(doc["permissions"], {"contents": "read"})
+        runs = [step.get("run", "") for job in doc["jobs"].values() for step in job["steps"]]
+        self.assertIn(CHECK_CMD, [r.strip() for r in runs])
+        self.assertFalse(any("bump" in r or "git push" in r for r in runs))
+
 
 if __name__ == "__main__":
     unittest.main()

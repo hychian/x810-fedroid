@@ -1,0 +1,25 @@
+name: Fedora compose watch
+
+# kojipkgs prunes old updates composes after a few weeks. Fail visibly when a
+# pinned one disappears, before a push needs it. This only checks: repinning
+# (tools/x810-fedora-composes.py bump) stays a reviewed change that ships
+# through a testing build first.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned Fedora composes still exist
+        run: python3 tools/x810-fedora-composes.py check --workflow .github/workflows/x810-fedora.yml
