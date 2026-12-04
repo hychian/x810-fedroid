@@ -42,6 +42,19 @@ class SingleReleasePublicationTests(unittest.TestCase):
         self.assertNotIn('download "$REL" --dir update', publisher)
         self.assertIn('gh release -R "$GITHUB_REPOSITORY" upload "$REL" --clobber', publisher)
 
+    def test_aggregate_publishes_as_testing_prerelease(self):
+        publisher = PUBLISHER.read_text(encoding="utf-8")
+        self.assertIn('create "$REL" --title "$REL" --prerelease --latest=false', publisher)
+        self.assertIn('isPrerelease") is not True', publisher)
+        self.assertNotIn('edit "$REL" --latest', publisher)
+        self.assertNotIn("REFUSING: GitHub latest release is", publisher)
+
+    def test_rerun_of_a_promoted_release_is_left_untouched(self):
+        publisher = PUBLISHER.read_text(encoding="utf-8")
+        marker = "already promoted to stable; leaving it untouched"
+        self.assertIn(marker, publisher)
+        self.assertLess(publisher.index(marker), publisher.index('upload "$REL" --clobber'))
+
 
 if __name__ == "__main__":
     unittest.main()

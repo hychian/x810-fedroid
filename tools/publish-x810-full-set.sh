@@ -179,18 +179,26 @@ except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile, json.JSOND
     raise SystemExit(f"REFUSING: invalid update.zip: {error}")
 PY
 
+# Every push build is published as a testing pre-release. Stable is chosen by
+# hand with the promote-stable workflow, which flips it to non-prerelease and
+# latest; Tab Companion and x810-install follow releases/latest.
 gh release -R "$GITHUB_REPOSITORY" view "$REL" >/dev/null 2>&1 || \
-  gh release -R "$GITHUB_REPOSITORY" create "$REL" --title "$REL" --latest=false \
+  gh release -R "$GITHUB_REPOSITORY" create "$REL" --title "$REL" --prerelease --latest=false \
     --notes "Matched Fedora SM-X810 install/update set: rootfs archive, kernel RPM, four boot images, Tab Companion port updater, and compact release manifest from \`$KREL\` and \`$RREL\`. The installer downloads required assets directly from this release and verifies their checksums. No TWRP, vbmeta, recovery, or Android firmware is included; use the matching TWRP port instructions."
 gh release -R "$GITHUB_REPOSITORY" view "$REL" --json isDraft,isPrerelease > release-flags.json
+if [ "$(python3 -c 'import json,sys; f=json.load(open(sys.argv[1])); print(f.get("isDraft") is False and f.get("isPrerelease") is False)' release-flags.json)" = True ]; then
+  # A rerun of a build that was already promoted must not rewrite stable.
+  echo "$REL already promoted to stable; leaving it untouched"
+  exit 0
+fi
 python3 - release-flags.json <<'PY'
 import json
 import sys
 from pathlib import Path
 
 flags = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-if flags.get("isDraft") is not False or flags.get("isPrerelease") is not False:
-    raise SystemExit("REFUSING: combined latest-feed release must be published and non-prerelease.")
+if flags.get("isDraft") is not False or flags.get("isPrerelease") is not True:
+    raise SystemExit("REFUSING: a push build must be a published testing pre-release.")
 PY
 # KREL/RREL may both resolve to the last aggregate release. In that case both
 # download directories contain the same flattened asset names, so uploading
@@ -243,12 +251,3 @@ done < <(gh release -R "$GITHUB_REPOSITORY" view "$REL" --json assets --jq '.ass
 
 gh release -R "$GITHUB_REPOSITORY" upload "$REL" --clobber \
   "${full_assets[@]}" update/update.zip manifest.json
-# Auxiliary kernel/rootfs/boot tags are not latest; reassert that
-# the combined full-set release is the single updater feed even when
-# rerunning an existing release.
-gh release -R "$GITHUB_REPOSITORY" edit "$REL" --latest
-latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-[ "$latest_tag" = "$REL" ] || {
-  echo "REFUSING: GitHub latest release is $latest_tag, not combined release $REL." >&2
-  exit 1
-}
