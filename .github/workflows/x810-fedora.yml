@@ -280,6 +280,7 @@ jobs:
           python3 tools/test-x810-libcamera-source-lock.py
           python3 tools/test-x810-graphics-policy.py
           python3 tools/test-x810-fedora-composes.py
+          python3 tools/test-x810-release-retention.py
 
       - name: Verify pinned Fedora composes still exist
         run: python3 tools/x810-fedora-composes.py check --workflow .github/workflows/x810-fedora.yml
@@ -1063,7 +1064,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Keep only the newest complete aggregate release
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep the newest testing build and the two newest stable builds
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
@@ -1078,46 +1084,18 @@ jobs:
           set -euo pipefail
           latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
           if [[ "$PUBLISH_RESULT" == success ]]; then
-            [[ -n "$latest_tag" && "$latest_tag" == "$EXPECTED_LATEST_TAG" ]] || {
-              echo "REFUSING to prune: latest is '$latest_tag', expected complete aggregate '$EXPECTED_LATEST_TAG'." >&2
-              exit 1
-            }
-            asset_names="$(gh release view "$latest_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')"
-            python3 - "$asset_names" <<'PY'
-          import json
-          import sys
-
-          names = json.loads(sys.argv[1])
-          required = {
-              "update.zip", "manifest.json",
-              "boot.img", "init_boot.img", "vendor_boot.img", "dtbo.img",
-              "kernel.rpm", "rootfs.tar.gz",
-          }
-          missing = sorted(required - set(names))
-          obsolete = {
-              "BUNDLE-SHA256SUMS", "RPM-SHA256SUMS", "SHA256SUMS",
-              "rootfs-manifest.txt", "BUILD-METADATA.txt",
-              "KERNEL-BUILD-KEY.txt", "ROOTFS-BUILD-KEY.txt",
-              "FULL-SET-BUILD-KEY.txt", "port-release.json", "vbmeta.img",
-              "x810-fedora-port.zip", "x810-release-manifest.json",
-          }
-          stale = sorted(name for name in names if name in obsolete
-                         or name.startswith("x810-fedora-bootset-")
-                         or (name.startswith("linux-x810-") and name.endswith(".rpm"))
-                         or (name.startswith("x810-fedora-44-") and name.endswith("-rootfs.tar.gz"))
-                         or (name.startswith("x810-fedora-sm-x810-") and name.endswith("-clean-install.tar.gz"))
-                         or (name.startswith("x810-fedora-port-") and name.endswith(".aarch64.rpm")))
-          if stale:
-              raise SystemExit("REFUSING to prune: aggregate still has obsolete standalone assets: " + ", ".join(stale))
-          if missing:
-              raise SystemExit("REFUSING to prune: latest aggregate is incomplete: " + ", ".join(missing))
-          PY
-            echo "Validated complete aggregate $latest_tag; removing every other release."
-            tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName')
+            # The new aggregate is a testing pre-release; stable (latest) is
+            # promoted by hand. Keep the newest testing build, the current
+            # stable and the previous stable (rollback); delete the rest.
+            asset_names="$(gh release view "$EXPECTED_LATEST_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]')"
+            python3 tools/x810-release-retention.py check-assets "$asset_names"
+            releases="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isPrerelease,isLatest,publishedAt)"
+            doomed="$(python3 tools/x810-release-retention.py plan-prune --newest "$EXPECTED_LATEST_TAG" "$releases")"
+            echo "Validated complete aggregate $EXPECTED_LATEST_TAG; keeping it and the two newest stable releases."
             while IFS= read -r tag; do
-              [[ -n "$tag" && "$tag" != "$latest_tag" ]] || continue
+              [[ -n "$tag" ]] || continue
               gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
-            done <<< "$tags"
+            done <<< "$doomed"
           else
             echo "Aggregate publication did not succeed; preserving the previous complete release set."
             # On ordinary pushes, remove this run's support-only staging tag so
