@@ -1,0 +1,23 @@
+From: x810-fedroid
+Subject: tools/include: define __s128/__u128 like the uapi linux/types.h
+
+Linux 7.3 uapi headers (Fedora kernel-headers 7.3.x) use __u128 in
+arm64 asm/sigcontext.h and asm/ptrace.h and define it in linux/types.h.
+tools/include/linux/types.h shadows that header for host tools such as
+resolve_btfids, so the build fails with "unknown type name '__u128'".
+Backport of the same definition from Linux 7.3.
+
+--- a/tools/include/linux/types.h	2026-12-04 02:01:24.917342851 +0000
++++ b/tools/include/linux/types.h	2026-12-04 02:01:32.775311964 +0000
+@@ -23,6 +23,11 @@
+ 	__GFP_HIGH
+ } gfp_t;
+ 
++#ifdef __SIZEOF_INT128__
++typedef __signed__ __int128 __s128 __attribute__((aligned(16)));
++typedef unsigned __int128 __u128 __attribute__((aligned(16)));
++#endif
++
+ /*
+  * We define u64 as uint64_t for every architecture
+  * so that we can print it with "%"PRIx64 without getting warnings.
