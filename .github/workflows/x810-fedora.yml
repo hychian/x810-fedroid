@@ -290,7 +290,7 @@ jobs:
           PORT_VERSION_INPUT: ""
           DESKTOP: gnome
           FEDORA_BASE_COMPOSE: Fedora-44-20260422.1
-          FEDORA_UPDATES_COMPOSE: Fedora-44-updates-20261203.0
+          FEDORA_UPDATES_COMPOSE: Fedora-44-updates-20261101.0
           FIRMWARE_SHA256: "df32a81d75cc2a60bbb0bc58baee2004dd2e39fe4e646b89c616fd0d0beadded"
         run: |
           set -euo pipefail
@@ -468,17 +468,10 @@ jobs:
           python3 tools/x810-gpu-firmware.py stage \
             --source firmware/x810-cyg1 --dest "$destination"
 
-      - name: Fetch pinned firmware payload
-        env:
-          X810_FIRMWARE_TOKEN: ${{ secrets.X810_FIRMWARE_TOKEN }}
-          FIRMWARE_REPO: ${{ vars.X810_FIRMWARE_REPO || 'hychian/x810-firmware-private' }}
-          FIRMWARE_TAG: fw-x810-20261203
-          FIRMWARE_ASSET: firmware-samsung-gts9wifi-x810-rebuilt.tar.gz
-          FIRMWARE_SHA256: df32a81d75cc2a60bbb0bc58baee2004dd2e39fe4e646b89c616fd0d0beadded
-        run: tools/fetch-x810-firmware.sh _ci/firmware.tar.gz
-
       - name: Build kernel RPM, initramfs, boot bundle and TWRP zip
         env:
+          FIRMWARE_URL: https://api.github.com/repos/hychian/x810-firmware-private/releases/assets/825197287
+          FIRMWARE_TOKEN: ${{ secrets.X810_FIRMWARE_TOKEN }}
           FIRMWARE_SHA256: df32a81d75cc2a60bbb0bc58baee2004dd2e39fe4e646b89c616fd0d0beadded
           FEDORA_BASE_COMPOSE: ${{ needs.plan.outputs.fedora_base_compose }}
           FEDORA_UPDATES_COMPOSE: ${{ needs.plan.outputs.fedora_updates_compose }}
@@ -488,7 +481,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/x810-kernel-cache/ccache" "$RUNNER_TEMP/x810-dnf-kernel-cache"
           docker run --rm \
-            -e KVER -e FIRMWARE_SHA256 \
+            -e KVER -e FIRMWARE_URL -e FIRMWARE_SHA256 -e FIRMWARE_TOKEN \
             -e FEDORA_BASE_COMPOSE -e FEDORA_UPDATES_COMPOSE \
             -e LINUX_SOURCE_SHA256 -e BUILD_SOURCE_SHA -e BUILD_KEY \
             -e CCACHE_DIR=/x810-cache/ccache \
@@ -561,7 +554,7 @@ jobs:
               rpmbuild -bb --define "kversion 7.2.0" /work/kernel/kernel.spec
               cp ~/rpmbuild/RPMS/aarch64/*.rpm out-kernel/
               dnf -y "${repo_args[@]}" install out-kernel/*.rpm
-              cp _ci/firmware.tar.gz /tmp/fw.tar.gz
+              curl -sfL -H "Authorization: Bearer $FIRMWARE_TOKEN" -H "Accept: application/octet-stream" "$FIRMWARE_URL" -o /tmp/fw.tar.gz
               echo "$FIRMWARE_SHA256  /tmp/fw.tar.gz" | sha256sum -c -
               tar xzf /tmp/fw.tar.gz -C /
               python3 /work/tools/x810-gpu-firmware.py stage \
@@ -899,12 +892,13 @@ jobs:
 
       - name: Fetch pinned firmware payload
         env:
-          X810_FIRMWARE_TOKEN: ${{ secrets.X810_FIRMWARE_TOKEN }}
-          FIRMWARE_REPO: ${{ vars.X810_FIRMWARE_REPO || 'hychian/x810-firmware-private' }}
-          FIRMWARE_TAG: fw-x810-20261203
-          FIRMWARE_ASSET: firmware-samsung-gts9wifi-x810-rebuilt.tar.gz
+          FIRMWARE_URL: https://api.github.com/repos/hychian/x810-firmware-private/releases/assets/825197287
+          FIRMWARE_TOKEN: ${{ secrets.X810_FIRMWARE_TOKEN }}
           FIRMWARE_SHA256: df32a81d75cc2a60bbb0bc58baee2004dd2e39fe4e646b89c616fd0d0beadded
-        run: tools/fetch-x810-firmware.sh _ci/firmware.tar.gz
+        run: |
+          mkdir -p _ci
+          curl -sfL -H "Authorization: Bearer $FIRMWARE_TOKEN" -H "Accept: application/octet-stream" "$FIRMWARE_URL" -o _ci/firmware.tar.gz
+          echo "$FIRMWARE_SHA256  _ci/firmware.tar.gz" | sha256sum -c -
 
       - name: Verify and stage X810 CYG1 GPU firmware
         run: |
@@ -950,7 +944,7 @@ jobs:
           FEDORA_BASE_COMPOSE: ${{ needs.plan.outputs.fedora_base_compose }}
           FEDORA_UPDATES_COMPOSE: ${{ needs.plan.outputs.fedora_updates_compose }}
           GTS9_DESKTOP: ${{ needs.plan.outputs.desktop }}
-          FIRMWARE_URL: ${{ vars.X810_FIRMWARE_REPO || 'hychian/x810-firmware-private' }}@fw-x810-20261203
+          FIRMWARE_URL: https://api.github.com/repos/hychian/x810-firmware-private/releases/assets/825197287
           BUILD_KEY: ${{ needs.resolve_rootfs.outputs.rootfs_key }}
         run: |
           mkdir -p "$RUNNER_TEMP/x810-dnf-rootfs-cache"
