@@ -29,7 +29,7 @@ panel handoff state, not the DRM driver.
 
 | Item | Value |
 |---|---|
-| Controller | FTS1BA90A, 1600 × 2560 panel |
+| Controller | FTS1BA90A, 1752 × 2800 panel (portrait; X 0–1751, Y 0–2799) |
 | Bus / address | device-tree `&i2c4` (`a90000.i2c` behind `ac0000.geniqup`) → i2c-10 at `0x49` |
 | Interrupt | IRQ 189 = TLMM GPIO 25, `IRQ_TYPE_LEVEL_LOW` |
 | Rails | `avdd` = 3.3 V, `vddio` = 1.8 V |
