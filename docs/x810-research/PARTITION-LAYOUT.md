@@ -129,6 +129,19 @@ installer preserves entry 36, permits formatting only the existing linuxroot,
 and disables repartitioning for this layout. The remaining gap after swap is
 246,775 sectors; it is not treated as available resize space.
 
+## Live layout (2026-12-08)
+
+Read from the first 6 blocks of `sda` under stock Android with root (header and entry CRCs valid,
+40 entry slots, usable LBAs 6–62275574): the table was split again 50/50 and the swap entry is gone.
+
+| # | Name | First LBA | Last LBA | Blocks | Bytes |
+| --- | --- | --- | --- | --- | --- |
+| 34 | userdata | 3,568,128 | 32,921,599 | 29,353,472 | 120,231,821,312 |
+| 35 | linuxroot | 32,921,600 | 62,275,071 | 29,353,472 | 120,231,821,312 |
+
+No entry 36. The 503 blocks from 62,275,072 to the end of the usable range are free. Earlier
+sections describe earlier tables; read the GPT again before any write.
+
 The capture contains only the first/last 1 MiB of each LUN—not a full image or
 complete byte-for-byte disk backup. It is enough to parse this GPT layout, but
 the host recovery vault still needs an explicitly planned read-only full GPT
