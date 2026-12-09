@@ -129,6 +129,12 @@ installer preserves entry 36, permits formatting only the existing linuxroot,
 and disables repartitioning for this layout. The remaining gap after swap is
 246,775 sectors; it is not treated as available resize space.
 
+The capture contains only the first/last 1 MiB of each LUN—not a full image or
+complete byte-for-byte disk backup. It is enough to parse this GPT layout, but
+the host recovery vault still needs an explicitly planned read-only full GPT
+backup (or equivalent before any write). `sgdisk` on Android exists but
+rejected `-p`; the included parser validates captured bytes instead.
+
 ## Live layout (2026-12-08)
 
 Read from the first 6 blocks of `sda` under stock Android with root (header and entry CRCs valid,
@@ -141,9 +147,3 @@ Read from the first 6 blocks of `sda` under stock Android with root (header and 
 
 No entry 36. The 503 blocks from 62,275,072 to the end of the usable range are free. Earlier
 sections describe earlier tables; read the GPT again before any write.
-
-The capture contains only the first/last 1 MiB of each LUN—not a full image or
-complete byte-for-byte disk backup. It is enough to parse this GPT layout, but
-the host recovery vault still needs an explicitly planned read-only full GPT
-backup (or equivalent before any write). `sgdisk` on Android exists but
-rejected `-p`; the included parser validates captured bytes instead.
